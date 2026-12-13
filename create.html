@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PERMSEC // Генератор пранк-ссылок</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Rubik+Glitch&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #050508;
+      --card: rgba(10, 10, 16, 0.94);
+      --white: #f4f4f6;
+      --cyan: #00f0ff;
+      --magenta: #ff005c;
+      --acid: #d4ff00;
+      --muted: #8b90a3;
+      --font-mono: 'JetBrains Mono', Consolas, monospace;
+      --font-glitch: 'Rubik Glitch', 'JetBrains Mono', monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(255, 0, 92, 0.14), transparent 36%),
+        radial-gradient(circle at 88% 85%, rgba(0, 240, 255, 0.14), transparent 40%),
+        var(--bg);
+      color: var(--white);
+      font-family: var(--font-mono);
+      padding: 28px 16px 48px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 720px;
+      background: var(--card);
+      border: 2px solid var(--white);
+      box-shadow: 6px 6px 0 var(--magenta), -5px -5px 0 var(--cyan);
+      padding: 26px 24px 28px;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.25);
+    }
+
+    .tag {
+      background: var(--magenta);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      padding: 4px 10px;
+    }
+
+    .back-link {
+      color: var(--cyan);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid var(--cyan);
+      padding: 4px 10px;
+      transition: background 0.12s, color 0.12s;
+    }
+
+    .back-link:hover {
+      background: var(--cyan);
+      color: #050508;
+    }
+
+    h1 {
+      font-family: var(--font-glitch), var(--font-mono);
+      font-size: clamp(24px, 4.5vw, 38px);
+      font-weight: 400;
+      letter-spacing: 0.05em;
+      text-shadow: 3px 0 0 var(--magenta), -3px 0 0 var(--cyan);
+      margin-bottom: 8px;
+    }
+
+    .lead {
+      font-size: 13px;
+      line-height: 1.55;
+      color: #c5c9d6;
+      margin-bottom: 22px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-full {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--acid);
+    }
+
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    input[type="text"],
+    select {
+      width: 100%;
+      background: #06060b;
+      color: var(--white);
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      padding: 11px 12px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.12s, box-shadow 0.12s;
+    }
+
+    input[type="text"]:focus,
+    select:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 2px rgba(0, 240, 255, 0.22);
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .preset-chip {
+      background: rgba(255, 255, 255, 0.06);
+      color: #d4d4dc;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 4px 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .preset-chip:hover {
+      border-color: var(--acid);
+      color: var(--acid);
+    }
+
+    .output-box {
+      margin-top: 22px;
+      padding: 16px;
+      background: #030306;
+      border: 2px solid var(--cyan);
+      box-shadow: 4px 4px 0 rgba(0, 240, 255, 0.28);
+    }
+
+    .output-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--cyan);
+      margin-bottom: 8px;
+      letter-spacing: 0.1em;
+    }
+
+    .url-preview {
+      width: 100%;
+      background: #0b0b12;
+      color: var(--acid);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      word-break: break-all;
+      line-height: 1.45;
+      margin-bottom: 14px;
+      user-select: all;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 2px solid var(--white);
+      background: transparent;
+      color: var(--white);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 11px 16px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: transform 0.08s, background 0.12s, color 0.12s;
+    }
+
+    .btn:active { transform: translateY(1px); }
+
+    .btn-primary {
+      background: var(--acid);
+      border-color: var(--acid);
+      color: #050508;
+      box-shadow: 3px 3px 0 var(--magenta);
+    }
+
+    .btn-primary:hover {
+      background: #ffffff;
+      border-color: #ffffff;
+    }
+
+    .btn-test {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    .btn-test:hover {
+      background: var(--cyan);
+      color: #050508;
+    }
+
+    .btn-reset {
+      border-color: rgba(255, 255, 255, 0.35);
+      color: #b4b8c8;
+      margin-left: auto;
+    }
+
+    .btn-reset:hover {
+      border-color: var(--magenta);
+      color: var(--magenta);
+    }
+
+    .toast {
+      font-size: 11px;
+      color: var(--acid);
+      opacity: 0;
+      transition: opacity 0.18s;
+    }
+
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 620px) {
+      .grid { grid-template-columns: 1fr; }
+      .btn-reset { margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="topbar">
+      <span class="tag">PERMSEC // PRANK_BUILDER</span>
+      <a class="back-link" href="index.html">← Открыть обычную страницу</a>
+    </div>
+
+    <h1>КОНСТРУКТОР ПРАНКА</h1>
+    <p class="lead">
+      Собери персональную ссылку для друга: имя и текст спрятаны внутри безобидного параметра <code>?token=...</code>, поэтому в Telegram/Discord превью ничего не выдаст.
+    </p>
+
+    <div class="grid">
+      <div class="field">
+        <label for="f-name">Имя цели (друга)</label>
+        <input id="f-name" type="text" maxlength="28" placeholder="Например: Саня" />
+        <span class="hint">Появится на смехе черепа, в терминале и заголовке.</span>
+      </div>
+
+      <div class="field">
+        <label for="f-bait">Заголовок приманки</label>
+        <input id="f-bait" type="text" maxlength="48" value="Система верификации v 3.0" />
+        <div class="presets">
+          <button class="preset-chip" type="button" data-target="f-bait" data-val="Система верификации v 3.0">Верификация</button>
+          <button class="preset-chip" type="button" data-target="f-bait" data-val="Доступ к закрытому файлу">Закрытый файл</button>
+          <button class="preset-chip" type="button" data-target="f-bait" data-val="Получение подарка • Подтверждение">Подарок</button>
+        </div>
+      </div>
+
+      <div class="field field-full">
+        <label for="f-msg">Личное сообщение от черепа</label>
+        <input id="f-msg" type="text" maxlength="80" placeholder="Например: ВЕРНИ СОТКУ! или ПОПАЛСЯ, ХАКЕР!" />
+        <div class="presets">
+          <button class="preset-chip" type="button" data-target="f-msg" data-val="ВЕРНИ СОТКУ ИЛИ ФАЙЛАМ КОНЕЦ!">Верни сотку</button>
+          <button class="preset-chip" type="button" data-target="f-msg" data-val="ПОПАЛСЯ! ХВАТИТ СИДЕТЬ — ГО В КАТКУ!">Го в катку</button>
+          <button class="preset-chip" type="button" data-target="f-msg" data-val="С 1 АПРЕЛЯ! НЕ КЛИКАЙ ВСЁ ПОДРЯД">Не кликай всё подряд</button>
+        </div>
+      </div>
+
+      <div class="field field-full">
+        <label for="f-reason">Фейковая «причина взлома» в логах терминала</label>
+        <input id="f-reason" type="text" maxlength="64" placeholder="Например: Скачивание подозрительного архива" />
+      </div>
+
+      <div class="field">
+        <label for="f-game">Мини-игра «Обезвредь за 30с»</label>
+        <select id="f-game">
+          <option value="auto" selected>Автозапуск сразу после захвата (Рекомендуется)</option>
+          <option value="btn">Запуск по кнопке игрока</option>
+          <option value="off">Без мини-игры (только пранк)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="f-style">Стартовый стиль черепа</label>
+        <select id="f-style">
+          <option value="mix" selected>HYPE MIX (автосмена всех 5 стилей)</option>
+          <option value="punk">PUNK ZINE</option>
+          <option value="neon">NEON CYBER</option>
+          <option value="ascii">ASCII VIDEO</option>
+          <option value="acid">ACID POSTER</option>
+          <option value="holo">HOLO SCAN</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="output-box">
+      <div class="output-label">
+        <span>ГОТОВАЯ ССЫЛКА ДЛЯ ОТПРАВКИ</span>
+        <span id="copy-toast" class="toast">✓ СКОПИРОВАНО!</span>
+      </div>
+      <div id="url-preview" class="url-preview"></div>
+      <div class="actions">
+        <button id="btn-copy" class="btn btn-primary" type="button">📋 Скопировать ссылку</button>
+        <a id="btn-test" class="btn btn-test" href="index.html" target="_blank" rel="noopener">⚡ Открыть предпросмотр</a>
+        <button id="btn-clear" class="btn btn-reset" type="button">↺ Сбросить</button>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/prank.js"></script>
+  <script>
+    (function () {
+      const fName = document.getElementById('f-name');
+      const fBait = document.getElementById('f-bait');
+      const fMsg = document.getElementById('f-msg');
+      const fReason = document.getElementById('f-reason');
+      const fGame = document.getElementById('f-game');
+      const fStyle = document.getElementById('f-style');
+      const urlPreview = document.getElementById('url-preview');
+      const btnCopy = document.getElementById('btn-copy');
+      const btnTest = document.getElementById('btn-test');
+      const btnClear = document.getElementById('btn-clear');
+      const toast = document.getElementById('copy-toast');
+
+      function getBaseIndexUrl() {
+        const href = window.location.href.split('?')[0].split('#')[0];
+        const isFile = window.location.protocol === 'file:';
+        if (/create\.html$/i.test(href)) {
+          return href.replace(/create\.html$/i, isFile ? 'index.html' : '');
+        }
+        return isFile ? href.replace(/\/?$/, '/index.html') : href.replace(/\/?$/, '/');
+      }
+
+      function rebuild() {
+        const token = window.PermSecPrank.encodePrankToken({
+          name: fName.value,
+          bait: fBait.value,
+          msg: fMsg.value,
+          reason: fReason.value,
+          game: fGame.value,
+          style: fStyle.value
+        });
+
+        const base = getBaseIndexUrl();
+        const fullUrl = token ? `${base}?token=${token}` : base;
+        urlPreview.textContent = fullUrl;
+        btnTest.href = token ? `index.html?token=${token}` : 'index.html';
+      }
+
+      [fName, fBait, fMsg, fReason, fGame, fStyle].forEach((el) => {
+        el.addEventListener('input', rebuild);
+        el.addEventListener('change', rebuild);
+      });
+
+      document.querySelectorAll('.preset-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const target = document.getElementById(chip.dataset.target);
+          if (target) {
+            target.value = chip.dataset.val;
+            rebuild();
+          }
+        });
+      });
+
+      btnCopy.addEventListener('click', async () => {
+        const text = urlPreview.textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch (_) {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 1800);
+      });
+
+      btnClear.addEventListener('click', () => {
+        fName.value = '';
+        fBait.value = 'Система верификации v 3.0';
+        fMsg.value = '';
+        fReason.value = '';
+        fGame.value = 'auto';
+        fStyle.value = 'mix';
+        rebuild();
+      });
+
+      rebuild();
+    })();
+  </script>
+</body>
+</html>

@@ -711,6 +711,149 @@
     }
 
     /* ----------------------------------------------------------------------
+       MINI-GAME AUDIO FX (DEFUSE HITS, TRAPS, BONUS, TIMER, VICTORY)
+       ---------------------------------------------------------------------- */
+    playDefuseHit(combo = 1) {
+      if (!this.isInitialized || !this.ctx) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const stepBoost = Math.pow(1.06, Math.min(combo - 1, 10));
+      const f1 = 480 * stepBoost;
+      const f2 = 720 * stepBoost;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f1, now);
+      osc.frequency.setValueAtTime(f2, now + 0.048);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.32, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+
+      osc.connect(gain);
+      gain.connect(this.compressor);
+      osc.start(now);
+      osc.stop(now + 0.18);
+
+      // Subtle high cyber confirm sparkle
+      const ping = ctx.createOscillator();
+      const pg = ctx.createGain();
+      ping.type = 'square';
+      ping.frequency.setValueAtTime(f2 * 2, now + 0.045);
+      pg.gain.setValueAtTime(0.09, now + 0.045);
+      pg.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+      ping.connect(pg);
+      pg.connect(this.compressor);
+      ping.start(now + 0.045);
+      ping.stop(now + 0.14);
+    }
+
+    playBonusHit() {
+      if (!this.isInitialized || !this.ctx) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const notes = [660, 880, 1180, 1560];
+      notes.forEach((freq, i) => {
+        const t = now + i * 0.042;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.16, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+        osc.connect(g);
+        g.connect(this.compressor);
+        osc.start(t);
+        osc.stop(t + 0.13);
+      });
+    }
+
+    playPopupClose() {
+      if (!this.isInitialized || !this.ctx) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.06);
+      g.gain.setValueAtTime(0.18, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+      osc.connect(g);
+      g.connect(this.compressor);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    }
+
+    playTrapLaugh() {
+      if (!this.isInitialized || !this.ctx) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+
+      // Harsh penalty buzz
+      const buzz = ctx.createOscillator();
+      const bg = ctx.createGain();
+      buzz.type = 'sawtooth';
+      buzz.frequency.setValueAtTime(165, now);
+      buzz.frequency.exponentialRampToValueAtTime(58, now + 0.24);
+      bg.gain.setValueAtTime(0.32, now);
+      bg.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+      buzz.connect(bg);
+      bg.connect(this.compressor);
+      buzz.start(now);
+      buzz.stop(now + 0.28);
+
+      // Quick mocking 3-syllable skull cackle synced to jaw!
+      const beats = [
+        { t: 0.04, d: 0.09, f0: 270, f1: 195 },
+        { t: 0.16, d: 0.09, f0: 240, f1: 170 },
+        { t: 0.28, d: 0.11, f0: 210, f1: 135 }
+      ];
+      beats.forEach((b, i) => {
+        this._scheduleLaughSyllable(now + b.t, b.d, b.f0, b.f1, FORMANTS[i % 2], 0.48, false);
+        this.jawEvents.push({ start: now + b.t, end: now + b.t + b.d, peak: 0.95 });
+      });
+    }
+
+    playCountdownTick(urgent = false) {
+      if (!this.isInitialized || !this.ctx || this.isMuted) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(urgent ? 1320 : 880, now);
+      g.gain.setValueAtTime(urgent ? 0.14 : 0.08, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+      osc.connect(g);
+      g.connect(this.compressor);
+      osc.start(now);
+      osc.stop(now + 0.075);
+    }
+
+    playVictoryFanfare() {
+      if (!this.isInitialized || !this.ctx) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const notes = [392, 493.88, 587.33, 783.99, 1046.5];
+      notes.forEach((freq, i) => {
+        const t = now + i * 0.075;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.28, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+        osc.connect(g);
+        g.connect(this.compressor);
+        osc.start(t);
+        osc.stop(t + 0.45);
+      });
+    }
+
+    /* ----------------------------------------------------------------------
        BACKGROUND BROADCAST AMBIENCE & AUTONOMOUS DIRECTOR
        ---------------------------------------------------------------------- */
     startBroadcast() {

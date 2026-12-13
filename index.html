@@ -28,7 +28,7 @@
           </svg>
         </div>
         <div>
-          <p class="bait-brand">Система верификации v 3.0</p>
+          <p id="bait-brand" class="bait-brand">Система верификации v 3.0</p>
           <p class="bait-sub">Защита соединения • Протокол TLS 1.3</p>
         </div>
       </div>
@@ -113,6 +113,10 @@
         </div>
 
         <div class="telemetry-grid">
+          <div class="tele-row hidden" id="tele-target-row">
+            <span class="tele-key">TARGET</span>
+            <span class="tele-val tele-acid" id="tele-target">UNKNOWN</span>
+          </div>
           <div class="tele-row">
             <span class="tele-key">STATUS</span>
             <span class="tele-val tele-danger" id="tele-status">ВЗЛОМАН // PWNED</span>
@@ -157,23 +161,35 @@
 
       <!-- Centerpiece Kinetic Banner Overlay -->
       <div class="banner-overlay" aria-live="polite">
-        <div class="permsec-stamp">
-          <span class="stamp-bracket">[</span>
-          <span id="sub-tag">myOS 2.0 // ВНЕШНИЙ ПЕРЕХВАТ</span>
-          <span class="stamp-bracket">]</span>
+        <div class="permsec-stamp-wrap">
+          <div class="permsec-stamp">
+            <span class="stamp-bracket">[</span>
+            <span id="sub-tag">myOS 2.0 // ВНЕШНИЙ ПЕРЕХВАТ</span>
+            <span class="stamp-bracket">]</span>
+          </div>
         </div>
         <h1 id="main-headline" class="glitch-headline" data-text="ВЫ ВЗЛОМАНЫ">ВЫ ВЗЛОМАНЫ</h1>
-        <p id="sub-headline" class="sub-headline">WE ARE PERMSEC // ПРИСОЕДИНЯЙСЯ</p>
+        <div>
+          <p id="sub-headline" class="sub-headline">WE ARE PERMSEC // ПРИСОЕДИНЯЙСЯ</p>
+        </div>
+        <div class="banner-cta-wrap">
+          <button id="banner-game-cta" class="btn-game-cta" type="button">
+            <span>🎮 ОСТАНОВИТЬ ВЗЛОМ (30 СЕК)</span>
+          </button>
+        </div>
       </div>
 
       <!-- Bottom-Left Punk Tag & Hint -->
       <div class="corner-badge corner-bl">
         <span class="badge-highlight">PERMSEC_OS</span>
-        <span class="badge-meta">КЛИК = ГЛИТЧ • S = СТИЛЬ</span>
+        <span class="badge-meta">КЛИК = ГЛИТЧ • S = СТИЛЬ • G = ИГРА</span>
       </div>
 
       <!-- Bottom-Right Interactive Control Bar -->
       <div class="control-bar" role="toolbar" aria-label="Управление эффектами">
+        <button id="btn-game" class="ctrl-btn ctrl-btn-game" type="button" title="Запустить мини-игру: Обезвредь PermSec за 30 секунд (G)">
+          <span>🎮 ИГРА 30с</span>
+        </button>
         <button id="btn-style" class="ctrl-btn ctrl-btn-style" type="button" title="Сменить стиль черепа (S)">
           <span id="btn-style-label">💀 СТИЛЬ: HYPE MIX</span>
         </button>
@@ -204,6 +220,61 @@
 
     </div>
 
+    <!-- Layer 3.5: 30-Second PermSec Defuse Mini-Game Overlay -->
+    <div id="game-layer" class="game-layer hidden" aria-label="Мини-игра: Обезвредь PermSec за 30 секунд">
+      <div class="game-hud">
+        <div class="game-hud-block">
+          <span class="gh-label">ТАЙМЕР</span>
+          <strong id="game-timer" class="game-timer">30.0с</strong>
+        </div>
+
+        <div class="game-hud-progress">
+          <div class="gh-prog-top">
+            <span>ОБЕЗВРЕЖЕНО УЗЛОВ</span>
+            <strong id="game-progress">0 / 12</strong>
+          </div>
+          <div class="game-prog-bar">
+            <div id="game-progress-fill" class="game-prog-fill"></div>
+          </div>
+        </div>
+
+        <div class="game-hud-block">
+          <span class="gh-label">СЧЁТ / КОМБО</span>
+          <div class="gh-score-row">
+            <strong id="game-score">0</strong>
+            <span id="game-combo" class="game-combo">x1</span>
+          </div>
+        </div>
+
+        <button id="btn-game-abort" class="game-abort-btn" type="button" title="Выйти из игры">✕</button>
+      </div>
+
+      <div id="game-taunt" class="game-taunt"></div>
+      <div id="game-arena" class="game-arena"></div>
+
+      <!-- Victory / Defeat Endgame Modal -->
+      <div id="game-result" class="game-result-overlay hidden">
+        <div class="game-result-card">
+          <div id="game-result-badge" class="result-badge">✓ СИСТЕМА СПАСЕНА</div>
+          <h2 id="game-result-title" class="result-title">PERMSEC ОБЕЗВРЕЖЕН!</h2>
+          <p id="game-result-desc" class="result-desc"></p>
+
+          <div id="game-result-stats" class="result-stats"></div>
+
+          <div id="game-prank-box" class="result-prank-box hidden">
+            <span class="prank-box-tag">💬 ПЕРСОНАЛЬНОЕ ПОСЛАНИЕ (ПРАНК РАСКРЫТ!)</span>
+            <p id="game-prank-text" class="prank-box-text"></p>
+          </div>
+
+          <div class="result-actions">
+            <button id="btn-game-retry" class="res-btn res-btn-primary" type="button">⚡ СЫГРАТЬ ЕЩЁ (30с)</button>
+            <button id="btn-game-exit" class="res-btn" type="button">💀 К ЭФИРУ</button>
+            <a class="res-btn res-btn-create" href="create.html">🔗 СОЗДАТЬ СВОЙ ПРАНК</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Layer 4: CRT Scanlines, VHS Tracking & Noise Overlay -->
     <div class="fx-scanlines" aria-hidden="true"></div>
     <div class="fx-vignette" aria-hidden="true"></div>
@@ -211,10 +282,12 @@
 
   </section>
 
+  <script src="js/prank.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/meltdown.js"></script>
   <script src="js/skull.js"></script>
   <script src="js/background.js"></script>
+  <script src="js/game.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

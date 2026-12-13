@@ -1,16 +1,16 @@
 /* ==========================================================================
-   PERMSEC TAKEOVER ORCHESTRATOR v3
-   Stage 0: Система верификации v 3.0 (Innocent Bait)
+   PERMSEC TAKEOVER ORCHESTRATOR v4
+   Stage 0: Система верификации v 3.0 (Supports personalized ?token=...!)
    Stage 0.25: Brief Fake Loading -> Crimson Error Flash
    Stage 0.50: Extreme 1.88s Glitch Meltdown (Crash Popups, SMPTE, Snow, CRT Off)
-   Stage 0.75: Solo Laughing PermSec Skull in Pitch-Black Darkness
-   Stage 1.00: Full Multi-Style PermSec Broadcast Takeover!
+   Stage 0.75: Solo Laughing PermSec Skull (calls target by NAME if provided!)
+   Stage 1.00: Full Multi-Style PermSec Broadcast + 30s Defuse Mini-Game!
    ========================================================================== */
 
 (function () {
   'use strict';
 
-  const HEADLINES = [
+  const BASE_HEADLINES = [
     {
       tag: 'myOS 2.0 // ВНЕШНИЙ ПЕРЕХВАТ',
       main: 'ВЫ ВЗЛОМАНЫ',
@@ -60,8 +60,33 @@
     { id: 'holo',  label: '💀 СТИЛЬ: HOLO SCAN' }
   ];
 
+  // Parse optional personalized prank token from URL (?token=... or ?name=...)
+  const prankData = (window.PermSecPrank && window.PermSecPrank.parsePrankFromSearch()) || null;
+  const activeHeadlines = buildHeadlines(prankData);
+
+  function buildHeadlines(prank) {
+    if (!prank || (!prank.name && !prank.msg)) return BASE_HEADLINES;
+    const custom = [];
+    if (prank.name) {
+      custom.push({
+        tag: `TARGET LOCKED // ${prank.name.toUpperCase()}`,
+        main: `${prank.name.toUpperCase()}, ТЫ ВЗЛОМАН`,
+        sub: prank.msg ? prank.msg.toUpperCase() : 'WE ARE PERMSEC // ДОСТУП ПОЛУЧЕН'
+      });
+    }
+    if (prank.msg) {
+      custom.push({
+        tag: 'PERMSEC // ЛИЧНОЕ СООБЩЕНИЕ',
+        main: prank.msg.toUpperCase(),
+        sub: prank.name ? `ПРИВЕТ, ${prank.name.toUpperCase()} // myOS 2.0 BREACHED` : 'WE ARE PERMSEC // ПРИСОЕДИНЯЙСЯ'
+      });
+    }
+    return custom.concat(BASE_HEADLINES);
+  }
+
   // DOM References
   const baitScreen = document.getElementById('bait-screen');
+  const baitBrand = document.getElementById('bait-brand');
   const baitTrigger = document.getElementById('bait-trigger');
   const baitBtnText = document.getElementById('bait-btn-text');
   const baitBtnArrow = document.getElementById('bait-btn-arrow');
@@ -81,6 +106,8 @@
   const spectrumCtx = spectrumCanvas.getContext('2d');
 
   const terminalOutput = document.getElementById('terminal-output');
+  const teleTargetRow = document.getElementById('tele-target-row');
+  const teleTarget = document.getElementById('tele-target');
   const teleStatus = document.getElementById('tele-status');
   const teleIp = document.getElementById('tele-ip');
   const teleOs = document.getElementById('tele-os');
@@ -90,6 +117,7 @@
   const subTagEl = document.getElementById('sub-tag');
   const mainHeadlineEl = document.getElementById('main-headline');
   const subHeadlineEl = document.getElementById('sub-headline');
+  const bannerGameCta = document.getElementById('banner-game-cta');
 
   const progBars = [
     { bar: document.getElementById('prog-bar-1'), val: document.getElementById('prog-val-1'), pct: 0, speed: 1.55 },
@@ -97,6 +125,7 @@
     { bar: document.getElementById('prog-bar-3'), val: document.getElementById('prog-val-3'), pct: 0, speed: 0.86 }
   ];
 
+  const btnGame = document.getElementById('btn-game');
   const btnStyle = document.getElementById('btn-style');
   const btnStyleLabel = document.getElementById('btn-style-label');
   const btnAudio = document.getElementById('btn-audio');
@@ -106,6 +135,26 @@
   const btnModeLabel = document.getElementById('btn-mode-label');
   const btnFullscreen = document.getElementById('btn-fullscreen');
   const btnReplay = document.getElementById('btn-replay');
+
+  // Mini-Game DOM References
+  const gameLayer = document.getElementById('game-layer');
+  const gameArena = document.getElementById('game-arena');
+  const gameTimerEl = document.getElementById('game-timer');
+  const gameProgressEl = document.getElementById('game-progress');
+  const gameProgressFillEl = document.getElementById('game-progress-fill');
+  const gameScoreEl = document.getElementById('game-score');
+  const gameComboEl = document.getElementById('game-combo');
+  const gameTauntEl = document.getElementById('game-taunt');
+  const btnGameAbort = document.getElementById('btn-game-abort');
+  const gameResultModal = document.getElementById('game-result');
+  const gameResultBadge = document.getElementById('game-result-badge');
+  const gameResultTitle = document.getElementById('game-result-title');
+  const gameResultDesc = document.getElementById('game-result-desc');
+  const gameResultStats = document.getElementById('game-result-stats');
+  const gamePrankBox = document.getElementById('game-prank-box');
+  const gamePrankText = document.getElementById('game-prank-text');
+  const btnGameRetry = document.getElementById('btn-game-retry');
+  const btnGameExit = document.getElementById('btn-game-exit');
 
   // Core Engines
   const audio = new window.PermSecAudio();
@@ -131,6 +180,7 @@
   let baitHideTimer = null;
   let meltdownEndTimer = null;
   let dropPhaseTimer = null;
+  let autoGameTimer = null;
   let logTimer = null;
   let headlineTimer = null;
   let titleTimer = null;
@@ -138,6 +188,33 @@
   let logStep = 0;
 
   const clientInfo = detectClientInfo();
+
+  const game = new window.PermSecDefuseGame({
+    layer: gameLayer,
+    arena: gameArena,
+    timerEl: gameTimerEl,
+    progressEl: gameProgressEl,
+    progressFillEl: gameProgressFillEl,
+    scoreEl: gameScoreEl,
+    comboEl: gameComboEl,
+    tauntEl: gameTauntEl,
+    resultModal: gameResultModal,
+    resultBadge: gameResultBadge,
+    resultTitle: gameResultTitle,
+    resultDesc: gameResultDesc,
+    resultStats: gameResultStats,
+    resultPrankBox: gamePrankBox,
+    resultPrankText: gamePrankText,
+    audio,
+    skull,
+    bg,
+    prankData,
+    onShake: (inv) => triggerScreenShake(inv),
+    onLog: (entry) => appendLog(entry, false),
+    onEnd: () => {
+      hudLayer.classList.remove('hud-game-dim');
+    }
+  });
 
   function detectClientInfo() {
     const ua = navigator.userAgent || '';
@@ -167,13 +244,42 @@
     return { os, browser, tz, screenStr, maskedIp };
   }
 
+  function getBaitTitle() {
+    return (prankData && prankData.bait) ? prankData.bait : 'Система верификации v 3.0';
+  }
+
   function initBaitScreen() {
+    const baitTitle = getBaitTitle();
+    if (baitBrand) baitBrand.textContent = baitTitle;
+    document.title = baitTitle;
+
     if (baitTz) baitTz.textContent = clientInfo.tz;
     if (baitSessionId) {
       const hex = Math.floor(1000 + Math.random() * 9000);
       const tail = Math.random().toString(16).slice(2, 4).toUpperCase();
       baitSessionId.textContent = `MY-${hex}-${tail}`;
     }
+
+    if (prankData && prankData.name && teleTargetRow && teleTarget) {
+      teleTarget.textContent = prankData.name.toUpperCase();
+      teleTargetRow.classList.remove('hidden');
+    }
+
+    // Apply optional preset skull style from prank token
+    if (prankData && prankData.style) {
+      const foundIdx = SKULL_STYLES.findIndex((s) => s.id === prankData.style);
+      if (foundIdx >= 0) {
+        styleIndex = foundIdx;
+        btnStyleLabel.textContent = SKULL_STYLES[styleIndex].label;
+      }
+    }
+
+    // Hide mini-game CTA if creator explicitly disabled mini-game
+    if (prankData && prankData.game === 'off') {
+      if (bannerGameCta) bannerGameCta.classList.add('hidden');
+      if (btnGame) btnGame.classList.add('hidden');
+    }
+
     teleOs.textContent = `${clientInfo.os} / ${clientInfo.browser}`;
     teleScreen.textContent = clientInfo.screenStr;
     teleIp.textContent = clientInfo.maskedIp;
@@ -183,18 +289,34 @@
      INITIAL BREACH SCRIPT + CONTINUOUS LOG FEED
      ------------------------------------------------------------------------ */
   function getInitialBreachLogs() {
-    return [
+    const logs = [
       { cls: 'log-dim',  text: '> init permsec_inject --target=local_host' },
-      { cls: 'log-ok',   text: '[OK] Перехват сессии верификации v3.0...' },
+      { cls: 'log-ok',   text: '[OK] Перехват сессии верификации...' }
+    ];
+
+    if (prankData && prankData.name) {
+      logs.push({ cls: 'log-crit', text: `[!] ЦЕЛЬ ИДЕНТИФИЦИРОВАНА: ${prankData.name.toUpperCase()}` });
+    }
+    if (prankData && prankData.reason) {
+      logs.push({ cls: 'log-warn', text: `[!] Причина: ${prankData.reason}` });
+    }
+
+    logs.push(
       { cls: 'log-warn', text: `[!] Хост обнаружен: ${clientInfo.os} (${clientInfo.browser})` },
       { cls: 'log-dim',  text: `> Экран: ${clientInfo.screenStr} | Зона: ${clientInfo.tz}` },
       { cls: 'log-ok',   text: '[OK] Обход защиты myOS 2.0... [BYPASSED]' },
       { cls: 'log-warn', text: '[!] Внедрение permsec_skull_payload.bin' },
       { cls: 'log-ok',   text: '[OK] Ключи шифрования извлечены -> 0x7FF4A2' },
-      { cls: 'log-warn', text: '[!] Перехват аудио/видеопотока [ACTIVE]' },
-      { cls: 'log-crit', text: '[!!] ROOT ACCESS GRANTED // ДОСТУП ПОЛУЧЕН' },
-      { cls: 'log-crit', text: '[!!] ВЫ ВЗЛОМАНЫ — WE ARE PERMSEC' }
-    ];
+      { cls: 'log-crit', text: '[!!] ROOT ACCESS GRANTED // ДОСТУП ПОЛУЧЕН' }
+    );
+
+    if (prankData && prankData.msg) {
+      logs.push({ cls: 'log-crit', text: `[!!] СООБЩЕНИЕ: ${prankData.msg}` });
+    } else {
+      logs.push({ cls: 'log-crit', text: '[!!] ВЫ ВЗЛОМАНЫ — WE ARE PERMSEC' });
+    }
+
+    return logs;
   }
 
   const LOOP_LOGS = [
@@ -222,7 +344,7 @@
       terminalOutput.removeChild(terminalOutput.firstChild);
     }
 
-    if (playSound && phase === 'active') {
+    if (playSound && phase === 'active' && !game.isRunning) {
       audio.playTerminalTick();
     }
   }
@@ -297,12 +419,12 @@
   }
 
   function cycleHeadline() {
-    headlineIndex = (headlineIndex + 1) % HEADLINES.length;
-    setHeadlineWithScramble(HEADLINES[headlineIndex]);
+    headlineIndex = (headlineIndex + 1) % activeHeadlines.length;
+    setHeadlineWithScramble(activeHeadlines[headlineIndex]);
   }
 
   /* ------------------------------------------------------------------------
-     LIVE AUDIO EVENT SYNC (AUDIO -> SKULL + SCREEN SHAKE + INVERT)
+     LIVE AUDIO EVENT SYNC
      ------------------------------------------------------------------------ */
   audio.onAudioEvent = function (ev) {
     if (phase !== 'active') return;
@@ -311,11 +433,11 @@
     bg.pulse(ev.intensity);
 
     if (ev.type === 'scream') {
-      triggerScreenShake(true);
-      if (Math.random() < 0.72) cycleHeadline();
+      if (!game.isRunning) triggerScreenShake(true);
+      if (!game.isRunning && Math.random() < 0.72) cycleHeadline();
       signalHz.textContent = 'OVERLOAD [BITCRUSH]';
     } else if (ev.type === 'laugh') {
-      triggerScreenShake(false);
+      if (!game.isRunning) triggerScreenShake(false);
       signalHz.textContent = 'SKULL_LAUGH [ACTIVE]';
     } else if (ev.type === 'talk') {
       signalHz.textContent = 'VOICE_FORMANT [TX]';
@@ -342,23 +464,17 @@
   }
 
   /* ------------------------------------------------------------------------
-     4-STAGE PRANK SEQUENCE:
-     1) Brief Fake Loading -> Crimson Error
-     2) Extreme 1.88s Glitch Meltdown (GPU Artifacts, Panic Popups, CRT Off!)
-     3) Pitch-Black Solo Laughing Skull Intro
-     4) Massive Drop -> Full PermSec Broadcast Takeover!
+     4-STAGE PRANK SEQUENCE + OPTIONAL AUTO MINI-GAME CHALLENGE
      ------------------------------------------------------------------------ */
   function triggerHijack() {
     if (phase !== 'bait') return;
     phase = 'loading';
 
-    // Synchronously unlock Web Audio & Fullscreen inside click gesture!
     audio.init();
     audio.setMuted(false);
     updateAudioButton();
     requestFullscreenSafe();
 
-    // Stage 0.25: Innocent 260ms fake verification loading so friends drop their guard!
     baitTrigger.classList.add('btn-loading');
     baitBtnText.textContent = 'Проверка устройства...';
     baitBtnArrow.textContent = '⋯';
@@ -373,7 +489,6 @@
   function enterGlitchMeltdown() {
     phase = 'meltdown';
 
-    // Sudden crimson error snap on bait card
     baitTrigger.classList.remove('btn-loading');
     baitTrigger.classList.add('btn-error');
     baitBtnText.textContent = '⚠ ОШИБКА 0x00F4';
@@ -382,23 +497,19 @@
     baitStatusVal.textContent = 'СБОЙ ДОСТУПА!';
     document.title = '⚠ CRITICAL ERROR 0x00F4 // myOS';
 
-    // Fire harsh PC-crash buffer-freeze & static audio sequence
     audio.playPreSkullMeltdown();
     fireHijackFlash();
 
-    // Launch Full-Screen Glitch Meltdown Canvas right over the bait screen!
     glitchCanvas.classList.remove('hidden');
     meltdown.start(performance.now());
     rafId = requestAnimationFrame(renderLoop);
 
-    // Tear bait card physically underneath the crashing popups
     baitTearTimer = setTimeout(() => {
       if (phase !== 'meltdown') return;
       baitScreen.classList.add('tearing');
       document.title = '█▓▒░ SIGNAL LOST ░▒▓█';
     }, 110);
 
-    // Hide bait card completely as full-screen video meltdown takes over
     baitHideTimer = setTimeout(() => {
       if (phase !== 'meltdown') return;
       baitScreen.classList.add('hidden');
@@ -407,7 +518,6 @@
       document.body.classList.add('mode-permsec');
     }, 560);
 
-    // After CRT monitor snaps off into eerie silence (1.88s) -> UNLEASH LAUGHING SKULL!
     meltdownEndTimer = setTimeout(() => {
       if (phase !== 'meltdown') return;
       enterSoloLaughIntro();
@@ -433,10 +543,15 @@
 
     const laughMs = audio.playIntroSkullLaugh((beatIdx, word, peak) => {
       if (phase !== 'introLaugh') return;
-      skull.pulseIntroLaughBeat(beatIdx, word, peak);
+      // On beat 7, shout the friend's actual name if present in the prank token!
+      const shownWord = (beatIdx === 7 && prankData && prankData.name)
+        ? `${prankData.name.toUpperCase()}!!`
+        : word;
+
+      skull.pulseIntroLaughBeat(beatIdx, shownWord, peak);
       bg.pulse(0.75 + beatIdx * 0.06);
       triggerScreenShake(beatIdx === 2 || beatIdx === 6 || beatIdx === 8);
-      document.title = beatIdx % 2 === 0 ? `${word} // PERMSEC` : '█▓▒ ХА-ХА-ХА ▒▓█';
+      document.title = beatIdx % 2 === 0 ? `${shownWord} // PERMSEC` : '█▓▒ ХА-ХА-ХА ▒▓█';
     });
 
     dropPhaseTimer = setTimeout(() => {
@@ -468,7 +583,7 @@
     });
 
     headlineIndex = 0;
-    setHeadlineWithScramble(HEADLINES[0]);
+    setHeadlineWithScramble(activeHeadlines[0]);
 
     audio.startBroadcast();
     startTerminalFeed();
@@ -478,6 +593,25 @@
     skull.triggerGlitch(1.3, 'scream');
     bg.pulse(1.25);
     triggerScreenShake(true);
+
+    // If prank link requested automatic mini-game challenge -> launch after 3.4s!
+    if (prankData && prankData.game === 'auto') {
+      autoGameTimer = setTimeout(() => {
+        if (phase === 'active' && !game.isRunning) {
+          startMiniGame();
+        }
+      }, 3400);
+    }
+  }
+
+  function startMiniGame() {
+    if (phase !== 'active') return;
+    if (autoGameTimer) {
+      clearTimeout(autoGameTimer);
+      autoGameTimer = null;
+    }
+    hudLayer.classList.add('hud-game-dim');
+    game.start();
   }
 
   function resetToBait() {
@@ -487,13 +621,14 @@
       cancelAnimationFrame(rafId);
       rafId = null;
     }
-    [loadingTimer, baitTearTimer, baitHideTimer, meltdownEndTimer, dropPhaseTimer, logTimer].forEach((t) => {
+    [loadingTimer, baitTearTimer, baitHideTimer, meltdownEndTimer, dropPhaseTimer, autoGameTimer, logTimer].forEach((t) => {
       if (t) clearTimeout(t);
     });
     if (headlineTimer) clearInterval(headlineTimer);
     if (titleTimer) clearInterval(titleTimer);
     if (scrambleTimer) clearInterval(scrambleTimer);
 
+    game.stop(false);
     audio.stopBroadcast();
     meltdown.stop();
     glitchCanvas.classList.add('hidden');
@@ -504,7 +639,6 @@
       document.exitFullscreen().catch(() => {});
     }
 
-    // Restore pristine bait button & verification card state
     baitTrigger.classList.remove('btn-loading', 'btn-error');
     baitBtnText.textContent = 'Подтвердить и продолжить';
     baitBtnArrow.textContent = '→';
@@ -513,19 +647,19 @@
 
     stage.classList.add('hidden');
     stage.classList.remove('shake-hard', 'invert-burst');
-    hudLayer.classList.remove('hud-hidden', 'hud-slam');
+    hudLayer.classList.remove('hud-hidden', 'hud-slam', 'hud-game-dim');
     hijackFlash.classList.remove('active');
     baitScreen.classList.remove('hidden', 'tearing');
 
     document.body.classList.remove('mode-permsec');
     document.body.classList.add('mode-bait');
-    document.title = 'Система верификации v 3.0';
+    document.title = getBaitTitle();
   }
 
   function startHeadlineTicker() {
     if (headlineTimer) clearInterval(headlineTimer);
     headlineTimer = setInterval(() => {
-      if (phase !== 'active') return;
+      if (phase !== 'active' || game.isRunning) return;
       cycleHeadline();
     }, 3800);
   }
@@ -533,7 +667,9 @@
   function startTitleGlitch() {
     if (titleTimer) clearInterval(titleTimer);
     const titles = [
-      '⚠ ВЫ ВЗЛОМАНЫ // PERMSEC ⚠',
+      prankData && prankData.name
+        ? `⚠ ${prankData.name.toUpperCase()}, ТЫ ВЗЛОМАН // PERMSEC ⚠`
+        : '⚠ ВЫ ВЗЛОМАНЫ // PERMSEC ⚠',
       '█▓▒░ WE ARE PERMSEC ░▒▓█',
       '[!] myOS 2.0 BREACHED [!]',
       '>>> ДОСТУП ПОЛУЧЕН <<<'
@@ -548,7 +684,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     MAIN ANIMATION LOOP (Meltdown -> Intro Laugh -> Full Takeover)
+     MAIN ANIMATION LOOP
      ------------------------------------------------------------------------ */
   function renderLoop(nowMs) {
     if (phase === 'bait' || phase === 'loading') return;
@@ -624,7 +760,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     CONTROLS, STYLE SWITCHER, FULLSCREEN & INTERACTIONS
+     CONTROLS & INTERACTIONS
      ------------------------------------------------------------------------ */
   function updateAudioButton() {
     if (audio.isMuted) {
@@ -654,7 +790,7 @@
   }
 
   function triggerManualGlitch() {
-    if (phase !== 'active') return;
+    if (phase !== 'active' || game.isRunning) return;
     audio.playGlitchHit(true);
     skull.triggerGlitch(1.3, 'scream');
     bg.pulse(1.25);
@@ -672,7 +808,7 @@
 
     if (phase === 'active') {
       audio.playGlitchHit(false);
-      triggerScreenShake(false);
+      if (!game.isRunning) triggerScreenShake(false);
       appendLog({ cls: 'log-warn', text: `[!] СТИЛЬ ЧЕРЕПА -> ${st.label.replace('💀 СТИЛЬ: ', '')}` }, false);
     }
   }
@@ -693,6 +829,35 @@
 
   // Event Listeners
   baitTrigger.addEventListener('click', triggerHijack);
+
+  if (btnGame) {
+    btnGame.addEventListener('click', (e) => {
+      e.stopPropagation();
+      startMiniGame();
+    });
+  }
+
+  if (bannerGameCta) {
+    bannerGameCta.addEventListener('click', (e) => {
+      e.stopPropagation();
+      startMiniGame();
+    });
+  }
+
+  btnGameAbort.addEventListener('click', (e) => {
+    e.stopPropagation();
+    game.stop(false);
+  });
+
+  btnGameRetry.addEventListener('click', (e) => {
+    e.stopPropagation();
+    startMiniGame();
+  });
+
+  btnGameExit.addEventListener('click', (e) => {
+    e.stopPropagation();
+    game.stop(false);
+  });
 
   btnStyle.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -726,8 +891,10 @@
   });
 
   stage.addEventListener('click', (e) => {
-    if (phase !== 'active') return;
-    if (e.target.closest('.control-bar') || e.target.closest('.hud-panel')) return;
+    if (phase !== 'active' || game.isRunning) return;
+    if (e.target.closest('.control-bar') || e.target.closest('.hud-panel') || e.target.closest('.game-layer') || e.target.closest('.btn-game-cta')) {
+      return;
+    }
     triggerManualGlitch();
   });
 
@@ -740,6 +907,11 @@
 
     if (phase === 'bait') return;
 
+    if (e.key === 'Escape' && game.isRunning) {
+      game.stop(false);
+      return;
+    }
+
     if (e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') {
       resetToBait();
       return;
@@ -747,7 +919,9 @@
 
     if (phase !== 'active') return;
 
-    if (e.code === 'Space') {
+    if ((e.key === 'g' || e.key === 'G' || e.key === 'п' || e.key === 'П') && !game.isRunning) {
+      startMiniGame();
+    } else if (e.code === 'Space' && !game.isRunning) {
       e.preventDefault();
       triggerManualGlitch();
     } else if (e.key === 's' || e.key === 'S' || e.key === 'ы' || e.key === 'Ы') {
