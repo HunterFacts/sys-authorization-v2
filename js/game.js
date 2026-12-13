@@ -57,11 +57,16 @@
       this.onShake = opts.onShake;
       this.onLog = opts.onLog;
       this.onEnd = opts.onEnd;
+      this.onResult = opts.onResult;
 
       this.prankData = opts.prankData || null;
+      this.targetGoal = opts.targetGoal || TARGET_GOAL;
+      this.startTimeSec = opts.startTimeSec || START_TIME_SEC;
+      this.spawnIntervalMs = opts.spawnIntervalMs || 620;
+      this.lifetimeMult = opts.lifetimeMult || 1.0;
 
       this.isRunning = false;
-      this.timeLeft = START_TIME_SEC;
+      this.timeLeft = this.startTimeSec;
       this.defused = 0;
       this.score = 0;
       this.combo = 0;
@@ -83,17 +88,25 @@
       this.prankData = data;
     }
 
-    start() {
+    configure(cfg = {}) {
+      if (cfg.targetGoal) this.targetGoal = cfg.targetGoal;
+      if (cfg.startTimeSec) this.startTimeSec = cfg.startTimeSec;
+      if (cfg.spawnIntervalMs) this.spawnIntervalMs = cfg.spawnIntervalMs;
+      if (cfg.lifetimeMult) this.lifetimeMult = cfg.lifetimeMult;
+    }
+
+    start(cfg) {
+      if (cfg) this.configure(cfg);
       this.stop(true);
       this.isRunning = true;
-      this.timeLeft = START_TIME_SEC;
+      this.timeLeft = this.startTimeSec;
       this.defused = 0;
       this.score = 0;
       this.combo = 0;
       this.maxCombo = 0;
       this.hits = 0;
       this.mistakes = 0;
-      this.lastTickSec = 30;
+      this.lastTickSec = Math.ceil(this.startTimeSec);
       this.wave4Triggered = false;
       this.wave8Triggered = false;
 
@@ -103,9 +116,9 @@
       this._updateHud();
 
       const targetName = this.prankData && this.prankData.name ? `${this.prankData.name}, ` : '';
-      this._showTaunt(`${targetName}ОБЕЗВРЕДЬ 12 ГОЛУБЫХ УЗЛОВ! ИЗБЕГАЙ КРАСНЫХ ЛОВУШЕК!`, 'info');
+      this._showTaunt(`${targetName}ОБЕЗВРЕДЬ ${this.targetGoal} ГОЛУБЫХ УЗЛОВ! ИЗБЕГАЙ КРАСНЫХ ЛОВУШЕК!`, 'info');
       if (this.onLog) {
-        this.onLog({ cls: 'log-crit', text: '[!!] ПРОТОКОЛ УДАЛЕНИЯ myOS: 30 СЕК!' });
+        this.onLog({ cls: 'log-crit', text: `[!!] ПРОТОКОЛ УДАЛЕНИЯ myOS: ${this.startTimeSec} СЕК!` });
       }
 
       this.audio.playGlitchHit(false);
@@ -165,7 +178,7 @@
         if (this.timeLeft < 23 && this._countNodesByType('bonus') === 0 && Math.random() < 0.16) {
           this._spawnNode('bonus');
         }
-      }, 620);
+      }, this.spawnIntervalMs);
     }
 
     stop(silent = false) {
@@ -238,9 +251,10 @@
         }
       }
 
-      const lifetimeMs = type === 'bonus'
+      const baseLife = type === 'bonus'
         ? 2100
-        : (type === 'trap' ? 2800 : Math.max(2050, 3250 - this.defused * 85));
+        : (type === 'trap' ? 2800 : Math.max(1750, 3250 - this.defused * 78));
+      const lifetimeMs = Math.max(1250, Math.round(baseLife * this.lifetimeMult));
 
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -309,20 +323,22 @@
         this._spawnFloatingPop(fxX, fxY, `+${pts}`, 'pop-ok');
 
         if (this.onLog) {
-          this.onLog({ cls: 'log-ok', text: `[OK] Узел обезврежен (${this.defused}/${TARGET_GOAL})` });
+          this.onLog({ cls: 'log-ok', text: `[OK] Узел обезврежен (${this.defused}/${this.targetGoal})` });
         }
 
-        // Boss interference waves at 4/12 and 8/12!
-        if (this.defused === 4 && !this.wave4Triggered) {
+        // Boss interference waves at 1/3 and 2/3 progress!
+        const wave1At = Math.max(3, Math.floor(this.targetGoal / 3));
+        const wave2At = Math.max(6, Math.floor((this.targetGoal * 2) / 3));
+        if (this.defused === wave1At && !this.wave4Triggered) {
           this.wave4Triggered = true;
           this._triggerBossInterference(2);
-        } else if (this.defused === 8 && !this.wave8Triggered) {
+        } else if (this.defused === wave2At && !this.wave8Triggered) {
           this.wave8Triggered = true;
           this._triggerBossInterference(3);
         }
 
         this._updateHud();
-        if (this.defused >= TARGET_GOAL) {
+        if (this.defused >= this.targetGoal) {
           this._finish(true);
         } else {
           // Spawn a fresh target briskly to keep snappy arcade flow
@@ -434,8 +450,8 @@
       this.timerEl.textContent = `${t}с`;
       this.timerEl.classList.toggle('timer-urgent', this.timeLeft <= 8.0);
 
-      const pct = Math.min(100, Math.round((this.defused / TARGET_GOAL) * 100));
-      this.progressEl.textContent = `${this.defused} / ${TARGET_GOAL}`;
+      const pct = Math.min(100, Math.round((this.defused / this.targetGoal) * 100));
+      this.progressEl.textContent = `${this.defused} / ${this.targetGoal}`;
       this.progressFillEl.style.width = `${pct}%`;
 
       this.scoreEl.textContent = String(this.score);
@@ -470,7 +486,7 @@
         this.resultBadge.textContent = '✓ СИСТЕМА СПАСЕНА // myOS 2.0';
         this.resultTitle.textContent = 'PERMSEC ОБЕЗВРЕЖЕН!';
         this.resultDesc.textContent =
-          `Ты успел отключить все ${TARGET_GOAL} узлов за ${(START_TIME_SEC - this.timeLeft).toFixed(1)} сек и остановил перехват!`;
+          `Ты успел отключить все ${this.targetGoal} узлов за ${(this.startTimeSec - this.timeLeft).toFixed(1)} сек и остановил перехват!`;
         if (this.onLog) {
           this.onLog({ cls: 'log-ok', text: `[OK] УГРОЗА ОБЕЗВРЕЖЕНА! СЧЁТ: ${finalScore}` });
         }
@@ -481,10 +497,23 @@
         this.resultBadge.textContent = '✕ ВРЕМЯ ВЫШЛО // OVERRIDE COMPLETE';
         this.resultTitle.textContent = 'СИСТЕМА ЗАХВАЧЕНА!';
         this.resultDesc.textContent =
-          `Череп оказался быстрее! Обезврежено ${this.defused} из ${TARGET_GOAL} узлов. Попробуешь реванш?`;
+          `Череп оказался быстрее! Обезврежено ${this.defused} из ${this.targetGoal} узлов. Попробуешь реванш?`;
         if (this.onLog) {
-          this.onLog({ cls: 'log-crit', text: `[!!] ВРЕМЯ ВЫШЛО! PERMSEC ПОБЕДИЛ (${this.defused}/${TARGET_GOAL})` });
+          this.onLog({ cls: 'log-crit', text: `[!!] ВРЕМЯ ВЫШЛО! PERMSEC ПОБЕДИЛ (${this.defused}/${this.targetGoal})` });
         }
+      }
+
+      if (typeof this.onResult === 'function') {
+        this.onResult({
+          won,
+          score: finalScore,
+          timeLeft: this.timeLeft,
+          elapsed: this.startTimeSec - this.timeLeft,
+          defused: this.defused,
+          goal: this.targetGoal,
+          accuracy,
+          maxCombo: Math.max(1, this.maxCombo)
+        });
       }
 
       this.resultStats.innerHTML =

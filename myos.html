@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>myOS 2.0 — Рабочий стол</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700;800&family=Rubik+Glitch&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    body.mode-myos {
+      background: #0b1326;
+      color: #f1f5f9;
+      font-family: var(--font-ui);
+    }
+
+    .myos-desktop {
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(circle at 22% 20%, rgba(37, 99, 235, 0.34), transparent 46%),
+        radial-gradient(circle at 80% 78%, rgba(14, 165, 233, 0.24), transparent 45%),
+        linear-gradient(145deg, #0b1326 0%, #101b36 52%, #080e1d 100%);
+      overflow: hidden;
+      z-index: 15;
+    }
+
+    .myos-desktop.desktop-corrupt {
+      animation: baitTear 0.45s steps(4, end) infinite;
+      filter: hue-rotate(140deg) contrast(2.2);
+    }
+
+    /* Desktop Icons Column */
+    .desktop-icons {
+      position: absolute;
+      top: 22px;
+      left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      z-index: 18;
+    }
+
+    .desktop-icon {
+      appearance: none;
+      width: 108px;
+      padding: 10px 6px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      color: #f1f5f9;
+      font-family: var(--font-ui);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.12s, border-color 0.12s;
+    }
+
+    .desktop-icon:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .icon-glyph {
+      font-size: 30px;
+      line-height: 1;
+      filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45));
+    }
+
+    .icon-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-align: center;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+      word-break: break-word;
+    }
+
+    .icon-badge {
+      position: absolute;
+      top: 6px;
+      right: 18px;
+      background: #ef4444;
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 800;
+      min-width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 5px;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.7);
+    }
+
+    .icon-danger .icon-label {
+      color: #fda4af;
+    }
+
+    /* Draggable OS Windows */
+    .os-window {
+      position: absolute;
+      width: min(92vw, 430px);
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 12px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(12px);
+      overflow: hidden;
+    }
+
+    .win-titlebar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      background: rgba(30, 41, 59, 0.92);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      cursor: grab;
+      font-size: 12px;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+
+    .win-titlebar:active { cursor: grabbing; }
+
+    .win-close {
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: none;
+      background: rgba(255, 255, 255, 0.08);
+      color: #cbd5e1;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .win-close:hover {
+      background: #ef4444;
+      color: #ffffff;
+    }
+
+    .win-content {
+      padding: 14px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: #cbd5e1;
+    }
+
+    /* Notes Window */
+    #win-notes { top: 44px; left: min(36vw, 460px); }
+    .notes-pre {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      white-space: pre-wrap;
+      line-height: 1.55;
+      color: #e2e8f0;
+      background: rgba(2, 6, 23, 0.6);
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    /* Secret Folder Window */
+    #win-folder { top: 110px; left: 170px; }
+    .file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .file-item {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      background: rgba(30, 41, 59, 0.65);
+      color: #f1f5f9;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .file-item:hover {
+      background: rgba(59, 130, 246, 0.22);
+      border-color: rgba(96, 165, 250, 0.55);
+    }
+
+    .file-item-danger {
+      border-color: rgba(244, 63, 94, 0.65);
+      background: rgba(136, 19, 55, 0.28);
+    }
+
+    .file-item-danger:hover {
+      background: rgba(225, 29, 72, 0.35);
+      border-color: #fb7185;
+    }
+
+    .file-meta {
+      margin-left: auto;
+      font-size: 11px;
+      color: #94a3b8;
+      font-family: var(--font-mono);
+    }
+
+    /* Chat Window */
+    #win-chat { top: 90px; left: min(44vw, 520px); }
+    .chat-messages {
+      height: 195px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding-right: 4px;
+    }
+
+    .chat-bubble {
+      padding: 8px 11px;
+      border-radius: 10px;
+      font-size: 12px;
+      max-width: 88%;
+    }
+
+    .chat-them {
+      background: rgba(30, 41, 59, 0.95);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      align-self: flex-start;
+    }
+
+    .chat-me {
+      background: #2563eb;
+      color: #ffffff;
+      align-self: flex-end;
+    }
+
+    .chat-author {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      color: #38bdf8;
+      margin-bottom: 3px;
+    }
+
+    .chat-me .chat-author { color: #dbeafe; }
+
+    .chat-typing {
+      font-size: 11px;
+      color: #38bdf8;
+      font-style: italic;
+      margin-bottom: 8px;
+    }
+
+    .chat-replies {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .chat-quick-btn {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      background: rgba(37, 99, 235, 0.2);
+      color: #e0f2fe;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .chat-quick-btn:hover { background: rgba(37, 99, 235, 0.42); }
+    .chat-quick-btn:disabled { opacity: 0.4; cursor: default; }
+
+    /* OS Terminal Window */
+    #win-terminal { top: 180px; left: 210px; }
+    .os-term-out {
+      height: 155px;
+      overflow-y: auto;
+      background: #020617;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.5;
+      color: #94a3b8;
+      margin-bottom: 8px;
+    }
+
+    .ost-cmd { color: #38bdf8; }
+    .ost-err { color: #fb7185; font-weight: 700; }
+
+    .os-term-input-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #020617;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #38bdf8;
+    }
+
+    .os-term-input-row input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #f8fafc;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    /* Fake Installer Modal */
+    .os-installer {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(2, 6, 23, 0.62);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .installer-card {
+      width: 100%;
+      max-width: 400px;
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .installer-card h3 {
+      font-size: 15px;
+      margin-bottom: 8px;
+      color: #f8fafc;
+    }
+
+    .installer-card p {
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-bottom: 14px;
+    }
+
+    .inst-bar {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+
+    .inst-fill {
+      height: 100%;
+      width: 12%;
+      background: #3b82f6;
+      transition: width 0.22s ease;
+    }
+
+    .inst-fill.fill-danger {
+      background: #f43f5e;
+    }
+
+    .inst-pct {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    /* Bottom Taskbar */
+    .os-taskbar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 46px;
+      padding: 0 14px;
+      background: rgba(9, 14, 28, 0.88);
+      backdrop-filter: blur(14px);
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 50;
+    }
+
+    .taskbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .os-start-btn {
+      appearance: none;
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .os-start-btn:hover { background: #1d4ed8; }
+
+    .taskbar-hub {
+      color: #94a3b8;
+      font-size: 12px;
+      text-decoration: none;
+      padding: 5px 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .taskbar-hub:hover {
+      color: #ffffff;
+      border-color: #38bdf8;
+    }
+
+    .taskbar-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      color: #cbd5e1;
+      font-family: var(--font-mono);
+    }
+
+    @media (max-width: 720px) {
+      .desktop-icons { flex-direction: row; flex-wrap: wrap; right: 12px; }
+      .os-window { left: 4vw !important; top: 135px !important; }
+    }
+  </style>
+</head>
+<body class="mode-myos">
+
+  <!-- =========================================================
+       STAGE 0: INTERACTIVE myOS 2.0 WEB DESKTOP
+       ========================================================= -->
+  <main id="myos-desktop" class="myos-desktop">
+    <!-- Desktop Icons -->
+    <div class="desktop-icons">
+      <button class="desktop-icon" type="button" data-open="win-folder">
+        <span class="icon-glyph">📁</span>
+        <span class="icon-label">НЕ_ОТКРЫВАТЬ</span>
+      </button>
+
+      <button class="desktop-icon" type="button" data-open="win-notes">
+        <span class="icon-glyph">📝</span>
+        <span class="icon-label">Заметки.txt</span>
+      </button>
+
+      <button class="desktop-icon" type="button" data-open="win-chat">
+        <span class="icon-glyph">💬</span>
+        <span id="chat-badge" class="icon-badge">2</span>
+        <span class="icon-label">Мессенджер</span>
+      </button>
+
+      <button class="desktop-icon" type="button" data-open="win-terminal">
+        <span class="icon-glyph">🖥</span>
+        <span class="icon-label">Терминал myOS</span>
+      </button>
+
+      <button class="desktop-icon icon-danger" type="button" data-open="INFECT">
+        <span class="icon-glyph">⚠️</span>
+        <span class="icon-label">ОБНОВЛЕНИЕ_myOS.exe</span>
+      </button>
+    </div>
+
+    <!-- Window: Secret Folder -->
+    <section id="win-folder" class="os-window hidden">
+      <div class="win-titlebar">
+        <span>📁 myOS://Рабочий стол/НЕ_ОТКРЫВАТЬ</span>
+        <button class="win-close" type="button">✕</button>
+      </div>
+      <div class="win-content">
+        <div class="file-list">
+          <button id="file-passwords" class="file-item" type="button">
+            <span>📄</span>
+            <span>пароли_резерв.txt</span>
+            <span class="file-meta">2 КБ</span>
+          </button>
+          <button id="file-archive" class="file-item" type="button">
+            <span>📦</span>
+            <span>секрет_архив.zip</span>
+            <span class="file-meta">LOCKED</span>
+          </button>
+          <button id="file-infected" class="file-item file-item-danger" type="button">
+            <span>⚠️</span>
+            <strong>КЛЮЧ_ДОСТУПА.exe</strong>
+            <span class="file-meta">UNVERIFIED</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Window: Notepad -->
+    <section id="win-notes" class="os-window hidden">
+      <div class="win-titlebar">
+        <span>📝 Заметки.txt — Блокнот myOS</span>
+        <button class="win-close" type="button">✕</button>
+      </div>
+      <div class="win-content">
+        <pre id="notes-body" class="notes-pre">13.12 — 03:14
+Кто-то подключился к моему myOS 2.0 ночью.
+В папке «НЕ_ОТКРЫВАТЬ» появился странный файл КЛЮЧ_ДОСТУПА.exe.
+
+НЕ ЗАПУСКАЙ ЕГО НИ В КОЕМ СЛУЧАЕ!
+(P.S. проверь 2 новых сообщения в Мессенджере...)</pre>
+      </div>
+    </section>
+
+    <!-- Window: Messenger -->
+    <section id="win-chat" class="os-window hidden">
+      <div class="win-titlebar">
+        <span>💬 Мессенджер myOS — Неизвестный</span>
+        <button class="win-close" type="button">✕</button>
+      </div>
+      <div class="win-content">
+        <div id="chat-messages" class="chat-messages">
+          <div class="chat-bubble chat-them">
+            <span class="chat-author">Неизвестный</span>
+            <p>Привет! Ты уже заглянул в папку «НЕ_ОТКРЫВАТЬ»?</p>
+          </div>
+          <div class="chat-bubble chat-them">
+            <span class="chat-author">Неизвестный</span>
+            <p>Там лежит КЛЮЧ_ДОСТУПА.exe — реально советую открыть прямо сейчас 👀</p>
+          </div>
+        </div>
+        <div id="chat-typing" class="chat-typing hidden">Неизвестный печатает...</div>
+        <div class="chat-replies">
+          <button class="chat-quick-btn" type="button" data-reply="who">Кто ты вообще?!</button>
+          <button class="chat-quick-btn" type="button" data-reply="no">Не буду открывать</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Window: OS Terminal -->
+    <section id="win-terminal" class="os-window hidden">
+      <div class="win-titlebar">
+        <span>🖥 Терминал myOS 2.0</span>
+        <button class="win-close" type="button">✕</button>
+      </div>
+      <div class="win-content">
+        <div id="os-term-out" class="os-term-out">
+          <div>myOS 2.0 Kernel Shell — введите "help" или "scan"</div>
+        </div>
+        <div class="os-term-input-row">
+          <span>$</span>
+          <input id="os-term-input" type="text" placeholder="help / ls / scan / run..." autocomplete="off" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Fake Installer Popup -->
+    <div id="os-installer" class="os-installer hidden">
+      <div class="installer-card">
+        <h3 id="installer-title">Запуск...</h3>
+        <p id="installer-msg">Подготовка...</p>
+        <div class="inst-bar"><div id="installer-fill" class="inst-fill"></div></div>
+        <span id="installer-pct" class="inst-pct">0%</span>
+      </div>
+    </div>
+
+    <!-- Taskbar -->
+    <footer class="os-taskbar">
+      <div class="taskbar-left">
+        <button id="os-start-btn" class="os-start-btn" type="button">⊞ myOS 2.0</button>
+        <a class="taskbar-hub" href="hub.html">☰ Все режимы</a>
+      </div>
+      <div class="taskbar-right">
+        <span>Wi-Fi • 100%</span>
+        <span id="os-clock">00:00</span>
+      </div>
+    </footer>
+  </main>
+
+  <!-- =========================================================
+       PRE-SKULL GLITCH MELTDOWN + FULL PERMSEC TAKEOVER STAGE
+       ========================================================= -->
+  <canvas id="glitch-canvas" class="glitch-meltdown-canvas hidden" aria-hidden="true"></canvas>
+  <div id="hijack-flash" class="hijack-flash" aria-hidden="true"></div>
+
+  <section id="permsec-stage" class="permsec-stage hidden">
+    <canvas id="bg-canvas" class="stage-canvas"></canvas>
+    <canvas id="skull-canvas" class="stage-canvas"></canvas>
+
+    <div id="hud-layer" class="hud-layer">
+      <div class="ticker ticker-top" aria-hidden="true">
+        <div class="ticker-track">
+          <span>/// myOS 2.0 ВЗЛОМАНА /// МЫ ПРЕДУПРЕЖДАЛИ — НЕ ОТКРЫВАЙ ФАЙЛ /// WE ARE PERMSEC /// ПОЛНЫЙ ПЕРЕХВАТ ///&nbsp;</span>
+          <span>/// myOS 2.0 ВЗЛОМАНА /// МЫ ПРЕДУПРЕЖДАЛИ — НЕ ОТКРЫВАЙ ФАЙЛ /// WE ARE PERMSEC /// ПОЛНЫЙ ПЕРЕХВАТ ///&nbsp;</span>
+        </div>
+      </div>
+
+      <div class="banner-overlay">
+        <div class="permsec-stamp"><span class="stamp-bracket">[</span> <span>myOS 2.0 // KERNEL OVERRIDE</span> <span class="stamp-bracket">]</span></div>
+        <h1 id="main-headline" class="glitch-headline" data-text="myOS 2.0 ВЗЛОМАНА">myOS 2.0 ВЗЛОМАНА</h1>
+        <div><p id="sub-headline" class="sub-headline">МЫ ПРЕДУПРЕЖДАЛИ — НЕ ОТКРЫВАЙ ФАЙЛ // WE ARE PERMSEC</p></div>
+      </div>
+
+      <div class="control-bar">
+        <button id="btn-style" class="ctrl-btn ctrl-btn-style" type="button"><span id="btn-style-label">💀 СТИЛЬ: HYPE MIX</span></button>
+        <button id="btn-audio" class="ctrl-btn ctrl-btn-active" type="button"><span id="btn-audio-label">ЗВУК: ВКЛ</span></button>
+        <button id="btn-glitch" class="ctrl-btn ctrl-btn-accent" type="button">⚡ ГЛИТЧ</button>
+        <button id="btn-reboot" class="ctrl-btn ctrl-btn-game" type="button">↺ ПЕРЕЗАГРУЗИТЬ myOS</button>
+        <a class="ctrl-btn" href="hub.html" style="text-decoration:none">☰ ХАБ</a>
+      </div>
+
+      <div class="ticker ticker-bottom" aria-hidden="true">
+        <div class="ticker-track ticker-reverse">
+          <span>▓▓▓ КЛЮЧ_ДОСТУПА.EXE ВЫПОЛНЕН ▓▓▓ СИСТЕМА ПОД КОНТРОЛЕМ PERMSEC ▓▓▓ НАЖМИ «ПЕРЕЗАГРУЗИТЬ myOS» ДЛЯ ВОЗВРАТА ▓▓▓&nbsp;</span>
+          <span>▓▓▓ КЛЮЧ_ДОСТУПА.EXE ВЫПОЛНЕН ▓▓▓ СИСТЕМА ПОД КОНТРОЛЕМ PERMSEC ▓▓▓ НАЖМИ «ПЕРЕЗАГРУЗИТЬ myOS» ДЛЯ ВОЗВРАТА ▓▓▓&nbsp;</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="fx-scanlines" aria-hidden="true"></div>
+    <div class="fx-vignette" aria-hidden="true"></div>
+  </section>
+
+  <script src="js/audio.js"></script>
+  <script src="js/meltdown.js"></script>
+  <script src="js/skull.js"></script>
+  <script src="js/background.js"></script>
+  <script src="js/myos.js"></script>
+</body>
+</html>

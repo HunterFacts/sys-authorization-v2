@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PERMSEC // Музыкальный бит-визуализатор</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Rubik+Glitch&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .viz-topbar {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      right: 16px;
+      z-index: 24;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      pointer-events: auto;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+
+    .viz-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(6, 6, 12, 0.88);
+      border: 1.5px solid #ffffff;
+      padding: 6px 12px;
+      box-shadow: 3px 3px 0 var(--magenta);
+    }
+
+    .viz-brand strong {
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: var(--acid);
+    }
+
+    .viz-brand span {
+      font-size: 11px;
+      color: var(--cyan);
+    }
+
+    .viz-nav {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .viz-nav a {
+      background: rgba(6, 6, 12, 0.88);
+      color: var(--cyan);
+      border: 1.5px solid var(--cyan);
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      text-decoration: none;
+    }
+
+    .viz-nav a:hover {
+      background: var(--cyan);
+      color: #050507;
+    }
+
+    .viz-deck {
+      position: absolute;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      width: min(95vw, 940px);
+      z-index: 25;
+      background: rgba(6, 6, 12, 0.9);
+      border: 2px solid #ffffff;
+      box-shadow: 5px 5px 0 var(--magenta), -4px -4px 0 var(--cyan);
+      padding: 12px 14px 12px;
+      pointer-events: auto;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+
+    .deck-hidden {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: translateX(-50%) translateY(20px);
+    }
+
+    .viz-topbar.deck-hidden {
+      transform: translateY(-20px);
+    }
+
+    #viz-bars-canvas {
+      width: 100%;
+      height: 62px;
+      display: block;
+      background: rgba(2, 2, 5, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      margin-bottom: 10px;
+    }
+
+    .viz-meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      font-size: 11px;
+    }
+
+    .track-title {
+      font-weight: 800;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .track-status {
+      color: var(--acid);
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .seek-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-size: 11px;
+      color: #a1a1aa;
+    }
+
+    .seek-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    .deck-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .viz-btn-on {
+      background: var(--magenta) !important;
+      border-color: var(--magenta) !important;
+      color: #ffffff !important;
+    }
+
+    .sliders-group {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 10px;
+      color: #c5c9d6;
+    }
+
+    .sliders-group label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .sliders-group input[type="range"] {
+      width: 72px;
+      accent-color: var(--acid);
+      cursor: pointer;
+    }
+
+    .drop-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(5, 5, 10, 0.88);
+      border: 4px dashed var(--acid);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-family: var(--font-glitch), var(--font-mono);
+      font-size: clamp(24px, 5vw, 48px);
+      color: var(--acid);
+      text-shadow: 3px 0 0 var(--magenta), -3px 0 0 var(--cyan);
+      pointer-events: none;
+    }
+
+    .unhide-btn {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 40;
+      opacity: 0.45;
+    }
+
+    .unhide-btn:hover { opacity: 1; }
+
+    @media (max-width: 720px) {
+      .sliders-group { margin-left: 0; width: 100%; justify-content: space-between; }
+    }
+  </style>
+</head>
+<body class="mode-permsec">
+  <section id="permsec-stage" class="permsec-stage">
+    <canvas id="bg-canvas" class="stage-canvas"></canvas>
+    <canvas id="skull-canvas" class="stage-canvas"></canvas>
+
+    <!-- Top Status Bar -->
+    <header id="viz-topbar" class="viz-topbar">
+      <div class="viz-brand">
+        <strong>PERMSEC // AUDIO_VIZ</strong>
+        <span id="bpm-meter">IDLE // READY</span>
+      </div>
+      <nav class="viz-nav">
+        <a href="hub.html">☰ Все режимы</a>
+        <a href="game.html">🎮 Аркада</a>
+        <a href="myos.html">🖥 myOS 2.0</a>
+      </nav>
+    </header>
+
+    <!-- Bottom Cyber Audio Deck -->
+    <div id="viz-deck" class="viz-deck">
+      <canvas id="viz-bars-canvas"></canvas>
+
+      <div class="viz-meta-row">
+        <span id="track-title" class="track-title">ПЕРЕТАЩИ MP3/WAV СЮДА ИЛИ НАЖМИ ▶ ДЕМО-БИТ</span>
+        <span id="track-status" class="track-status">ОЖИДАНИЕ</span>
+      </div>
+
+      <div class="seek-row">
+        <span id="time-cur">00:00</span>
+        <input id="seek-range" type="range" min="0" max="100" step="0.2" value="0" disabled />
+        <span id="time-dur">00:00</span>
+      </div>
+
+      <div class="deck-controls">
+        <input id="audio-file-input" type="file" accept="audio/*" class="hidden" />
+        <button id="btn-play" class="ctrl-btn ctrl-btn-game" type="button">▶ PLAY</button>
+        <button id="btn-upload" class="ctrl-btn ctrl-btn-style" type="button">📁 MP3 / WAV</button>
+        <button id="btn-demo" class="ctrl-btn ctrl-btn-accent" type="button">⚡ ДЕМО-БИТ</button>
+        <button id="btn-mic" class="ctrl-btn" type="button">🎤 МИКРОФОН</button>
+        <button id="btn-style" class="ctrl-btn" type="button"><span id="btn-style-label">💀 СТИЛЬ: HYPE MIX</span></button>
+        <button id="btn-beat-mix" class="ctrl-btn ctrl-btn-active" type="button">⚡ БИТ-СМЕНА: ВКЛ</button>
+        <button id="btn-hide" class="ctrl-btn" type="button" title="Скрыть панель (H)">👁 HUD</button>
+        <button id="btn-full" class="ctrl-btn" type="button" title="Полный экран (F)">⛶</button>
+
+        <div class="sliders-group">
+          <label>ГРОМК <input id="vol-range" type="range" min="0" max="1" step="0.02" value="0.78" /></label>
+          <label>ЧУВСТВ <input id="sens-range" type="range" min="0.5" max="2.2" step="0.05" value="1.25" /></label>
+        </div>
+      </div>
+    </div>
+
+    <button id="btn-unhide" class="ctrl-btn unhide-btn hidden" type="button">👁 ПОКАЗАТЬ ПАНЕЛЬ (H)</button>
+    <div id="drop-overlay" class="drop-overlay hidden">БРОСЬ АУДИОФАЙЛ СЮДА ⚡</div>
+
+    <div class="fx-scanlines" aria-hidden="true"></div>
+    <div class="fx-vignette" aria-hidden="true"></div>
+  </section>
+
+  <script src="js/skull.js"></script>
+  <script src="js/background.js"></script>
+  <script src="js/visualizer.js"></script>
+</body>
+</html>

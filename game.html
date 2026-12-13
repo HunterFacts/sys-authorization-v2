@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PERMSEC // Аркада — Обезвредь за 30 секунд</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Rubik+Glitch&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .arcade-lobby {
+      position: absolute;
+      inset: 0;
+      z-index: 22;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 46px 18px;
+      background: radial-gradient(circle at 50% 45%, rgba(5, 5, 10, 0.42), rgba(5, 5, 9, 0.86));
+      pointer-events: auto;
+    }
+
+    .arcade-card {
+      width: 100%;
+      max-width: 580px;
+      background: rgba(7, 7, 14, 0.92);
+      border: 2px solid #ffffff;
+      box-shadow: 6px 6px 0 var(--magenta), -5px -5px 0 var(--cyan);
+      padding: 24px 22px 22px;
+      text-align: center;
+    }
+
+    .arcade-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .arcade-tag {
+      background: var(--magenta);
+      color: #ffffff;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+    }
+
+    .arcade-nav {
+      display: flex;
+      gap: 8px;
+    }
+
+    .arcade-nav a {
+      color: var(--cyan);
+      border: 1px solid var(--cyan);
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .arcade-nav a:hover {
+      background: var(--cyan);
+      color: #050507;
+    }
+
+    .arcade-title {
+      font-family: var(--font-glitch), var(--font-mono);
+      font-size: clamp(26px, 5vw, 44px);
+      font-weight: 400;
+      letter-spacing: 0.05em;
+      text-shadow: 3px 0 0 var(--magenta), -3px 0 0 var(--cyan);
+      margin-bottom: 8px;
+    }
+
+    .arcade-sub {
+      font-size: 12px;
+      line-height: 1.55;
+      color: #d4d4dc;
+      margin-bottom: 18px;
+    }
+
+    .diff-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .diff-btn {
+      appearance: none;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      color: #ffffff;
+      padding: 12px 8px;
+      font-family: var(--font-mono);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      align-items: center;
+      transition: border-color 0.12s, background 0.12s;
+    }
+
+    .diff-btn strong {
+      font-size: 13px;
+      letter-spacing: 0.08em;
+    }
+
+    .diff-btn span {
+      font-size: 10px;
+      color: #9ca3af;
+    }
+
+    .diff-btn.active {
+      border-color: var(--acid);
+      background: rgba(212, 255, 0, 0.12);
+      box-shadow: 3px 3px 0 var(--magenta);
+    }
+
+    .diff-btn.active strong {
+      color: var(--acid);
+    }
+
+    .records-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 18px;
+      padding: 10px;
+      background: #030306;
+      border: 1px dashed rgba(0, 240, 255, 0.45);
+    }
+
+    .rec-item span {
+      display: block;
+      font-size: 9px;
+      color: #9ca3af;
+      margin-bottom: 3px;
+    }
+
+    .rec-item strong {
+      font-size: 15px;
+      color: var(--cyan);
+    }
+
+    .arcade-start-btn {
+      width: 100%;
+      padding: 14px 20px;
+      background: var(--acid);
+      color: #050507;
+      border: 2px solid var(--acid);
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 5px 5px 0 var(--magenta), -4px -4px 0 var(--cyan);
+      margin-bottom: 12px;
+      transition: background 0.12s, transform 0.08s;
+    }
+
+    .arcade-start-btn:hover {
+      background: #ffffff;
+      border-color: #ffffff;
+    }
+
+    .arcade-start-btn:active {
+      transform: translateY(1px);
+    }
+
+    .arcade-foot-controls {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    @media (max-width: 560px) {
+      .diff-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body class="mode-permsec">
+  <section id="permsec-stage" class="permsec-stage">
+    <canvas id="bg-canvas" class="stage-canvas"></canvas>
+    <canvas id="skull-canvas" class="stage-canvas"></canvas>
+
+    <!-- Top & Bottom Tickers -->
+    <div class="ticker ticker-top" aria-hidden="true">
+      <div class="ticker-track">
+        <span>/// PERMSEC ARCADE /// ОБЕЗВРЕДЬ УЗЛЫ ДО ИСТЕЧЕНИЯ ТАЙМЕРА /// НЕ ЖМИ НА КРАСНЫЕ ЛОВУШКИ (-2.5с) /// ЛОВИ ЗОЛОТЫЕ БОНУСЫ (+3с) ///&nbsp;</span>
+        <span>/// PERMSEC ARCADE /// ОБЕЗВРЕДЬ УЗЛЫ ДО ИСТЕЧЕНИЯ ТАЙМЕРА /// НЕ ЖМИ НА КРАСНЫЕ ЛОВУШКИ (-2.5с) /// ЛОВИ ЗОЛОТЫЕ БОНУСЫ (+3с) ///&nbsp;</span>
+      </div>
+    </div>
+
+    <!-- Standalone Arcade Lobby -->
+    <div id="arcade-lobby" class="arcade-lobby">
+      <div class="arcade-card">
+        <div class="arcade-top">
+          <span class="arcade-tag">PERMSEC // DEFUSE ARCADE</span>
+          <div class="arcade-nav">
+            <a href="hub.html">☰ Все режимы</a>
+            <a href="create.html">🔗 Пранк</a>
+          </div>
+        </div>
+
+        <h1 class="arcade-title">ОБЕЗВРЕДЬ PERMSEC</h1>
+        <p class="arcade-sub">
+          Кликай по <strong>голубым узлам ⚡</strong>, избегай <strong>красных ловушек 💀 (-2.5с)</strong>, лови <strong>золотые бонусы ★ (+3с)</strong> и закрывай всплывающие окна помех <code>myOS</code>!
+        </p>
+
+        <div class="diff-grid" id="diff-grid">
+          <button class="diff-btn active" type="button" data-diff="normal">
+            <strong>НОРМА</strong>
+            <span>12 узлов • 30с</span>
+          </button>
+          <button class="diff-btn" type="button" data-diff="hard">
+            <strong>ХАРДКОР</strong>
+            <span>18 узлов • 28с</span>
+          </button>
+          <button class="diff-btn" type="button" data-diff="insane">
+            <strong>БЕЗУМИЕ</strong>
+            <span>24 узла • 25с</span>
+          </button>
+        </div>
+
+        <div class="records-bar">
+          <div class="rec-item">
+            <span>ЛУЧШИЙ СЧЁТ</span>
+            <strong id="rec-score">0</strong>
+          </div>
+          <div class="rec-item">
+            <span>ПОБЕД</span>
+            <strong id="rec-wins">0</strong>
+          </div>
+          <div class="rec-item">
+            <span>ЛУЧШЕЕ ВРЕМЯ</span>
+            <strong id="rec-time">—</strong>
+          </div>
+        </div>
+
+        <button id="btn-start-arcade" class="arcade-start-btn" type="button">
+          ⚡ НАЧАТЬ ОБЕЗВРЕЖИВАНИЕ
+        </button>
+
+        <div class="arcade-foot-controls">
+          <button id="btn-style" class="ctrl-btn ctrl-btn-style" type="button">
+            <span id="btn-style-label">💀 СТИЛЬ: HYPE MIX</span>
+          </button>
+          <button id="btn-audio" class="ctrl-btn ctrl-btn-active" type="button">
+            <span id="btn-audio-label">ЗВУК: ВКЛ</span>
+          </button>
+          <button id="btn-fullscreen" class="ctrl-btn" type="button">⛶ FULL</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Layer -->
+    <div id="game-layer" class="game-layer hidden">
+      <div class="game-hud">
+        <div class="game-hud-block">
+          <span class="gh-label">ТАЙМЕР</span>
+          <strong id="game-timer" class="game-timer">30.0с</strong>
+        </div>
+        <div class="game-hud-progress">
+          <div class="gh-prog-top">
+            <span>ОБЕЗВРЕЖЕНО УЗЛОВ</span>
+            <strong id="game-progress">0 / 12</strong>
+          </div>
+          <div class="game-prog-bar">
+            <div id="game-progress-fill" class="game-prog-fill"></div>
+          </div>
+        </div>
+        <div class="game-hud-block">
+          <span class="gh-label">СЧЁТ / КОМБО</span>
+          <div class="gh-score-row">
+            <strong id="game-score">0</strong>
+            <span id="game-combo" class="game-combo">x1</span>
+          </div>
+        </div>
+        <button id="btn-game-abort" class="game-abort-btn" type="button" title="В меню">✕</button>
+      </div>
+
+      <div id="game-taunt" class="game-taunt"></div>
+      <div id="game-arena" class="game-arena"></div>
+
+      <div id="game-result" class="game-result-overlay hidden">
+        <div class="game-result-card">
+          <div id="game-result-badge" class="result-badge">✓ СИСТЕМА СПАСЕНА</div>
+          <h2 id="game-result-title" class="result-title">PERMSEC ОБЕЗВРЕЖЕН!</h2>
+          <p id="game-result-desc" class="result-desc"></p>
+          <div id="game-result-stats" class="result-stats"></div>
+          <div id="game-prank-box" class="result-prank-box hidden">
+            <span class="prank-box-tag">★ НОВЫЙ РЕКОРД!</span>
+            <p id="game-prank-text" class="prank-box-text"></p>
+          </div>
+          <div class="result-actions">
+            <button id="btn-game-retry" class="res-btn res-btn-primary" type="button">⚡ ЕЩЁ РАЗ</button>
+            <button id="btn-game-exit" class="res-btn" type="button">☰ В МЕНЮ</button>
+            <a class="res-btn res-btn-create" href="hub.html">💀 ДРУГИЕ РЕЖИМЫ</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ticker ticker-bottom" aria-hidden="true">
+      <div class="ticker-track ticker-reverse">
+        <span>▓▓▓ PERMSEC DEFUSE CHALLENGE ▓▓▓ ОСТАНОВИ ПЕРЕХВАТ myOS 2.0 ▓▓▓ ПОБЕЙ РЕКОРД ▓▓▓&nbsp;</span>
+        <span>▓▓▓ PERMSEC DEFUSE CHALLENGE ▓▓▓ ОСТАНОВИ ПЕРЕХВАТ myOS 2.0 ▓▓▓ ПОБЕЙ РЕКОРД ▓▓▓&nbsp;</span>
+      </div>
+    </div>
+
+    <div class="fx-scanlines" aria-hidden="true"></div>
+    <div class="fx-vignette" aria-hidden="true"></div>
+  </section>
+
+  <script src="js/audio.js"></script>
+  <script src="js/skull.js"></script>
+  <script src="js/background.js"></script>
+  <script src="js/game.js"></script>
+  <script>
+    (function () {
+      const DIFFICULTIES = {
+        normal: { targetGoal: 12, startTimeSec: 30, spawnIntervalMs: 620, lifetimeMult: 1.0 },
+        hard:   { targetGoal: 18, startTimeSec: 28, spawnIntervalMs: 490, lifetimeMult: 0.84 },
+        insane: { targetGoal: 24, startTimeSec: 25, spawnIntervalMs: 390, lifetimeMult: 0.72 }
+      };
+
+      const SKULL_STYLES = [
+        { id: 'mix',   label: '💀 СТИЛЬ: HYPE MIX' },
+        { id: 'punk',  label: '💀 СТИЛЬ: PUNK ZINE' },
+        { id: 'neon',  label: '💀 СТИЛЬ: NEON CYBER' },
+        { id: 'ascii', label: '💀 СТИЛЬ: ASCII VIDEO' },
+        { id: 'acid',  label: '💀 СТИЛЬ: ACID POSTER' },
+        { id: 'holo',  label: '💀 СТИЛЬ: HOLO SCAN' }
+      ];
+
+      const STORAGE_KEY = 'permsec_arcade_records_v1';
+      let currentDiff = 'normal';
+      let styleIndex = 0;
+
+      const stage = document.getElementById('permsec-stage');
+      const lobby = document.getElementById('arcade-lobby');
+      const recScore = document.getElementById('rec-score');
+      const recWins = document.getElementById('rec-wins');
+      const recTime = document.getElementById('rec-time');
+      const btnStart = document.getElementById('btn-start-arcade');
+      const btnStyle = document.getElementById('btn-style');
+      const btnStyleLabel = document.getElementById('btn-style-label');
+      const btnAudio = document.getElementById('btn-audio');
+      const btnAudioLabel = document.getElementById('btn-audio-label');
+      const btnFull = document.getElementById('btn-fullscreen');
+
+      const audio = new window.PermSecAudio();
+      const bg = new window.PermSecBackground(document.getElementById('bg-canvas'));
+      const skull = new window.PermSecSkullRenderer(document.getElementById('skull-canvas'));
+      skull.onStyleChange = (id) => bg.setActiveStyle(id);
+
+      function loadRecords() {
+        try {
+          return JSON.parse(localStorage.getItem(STORAGE_KEY)) || { bestScore: 0, wins: 0, bestElapsed: null };
+        } catch (_) {
+          return { bestScore: 0, wins: 0, bestElapsed: null };
+        }
+      }
+
+      function saveRecords(r) {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(r)); } catch (_) {}
+      }
+
+      function renderRecords() {
+        const r = loadRecords();
+        recScore.textContent = String(r.bestScore || 0);
+        recWins.textContent = String(r.wins || 0);
+        recTime.textContent = typeof r.bestElapsed === 'number' ? `${r.bestElapsed.toFixed(1)}с` : '—';
+      }
+
+      function shake(inv) {
+        stage.classList.remove('shake-hard');
+        void stage.offsetWidth;
+        stage.classList.add('shake-hard');
+        if (inv) {
+          stage.classList.add('invert-burst');
+          setTimeout(() => stage.classList.remove('invert-burst'), 100);
+        }
+      }
+
+      const game = new window.PermSecDefuseGame({
+        layer: document.getElementById('game-layer'),
+        arena: document.getElementById('game-arena'),
+        timerEl: document.getElementById('game-timer'),
+        progressEl: document.getElementById('game-progress'),
+        progressFillEl: document.getElementById('game-progress-fill'),
+        scoreEl: document.getElementById('game-score'),
+        comboEl: document.getElementById('game-combo'),
+        tauntEl: document.getElementById('game-taunt'),
+        resultModal: document.getElementById('game-result'),
+        resultBadge: document.getElementById('game-result-badge'),
+        resultTitle: document.getElementById('game-result-title'),
+        resultDesc: document.getElementById('game-result-desc'),
+        resultStats: document.getElementById('game-result-stats'),
+        resultPrankBox: document.getElementById('game-prank-box'),
+        resultPrankText: document.getElementById('game-prank-text'),
+        audio,
+        skull,
+        bg,
+        onShake: shake,
+        onEnd: () => {
+          lobby.classList.remove('hidden');
+          renderRecords();
+        },
+        onResult: (res) => {
+          const r = loadRecords();
+          let isNewRecord = false;
+          if (res.score > r.bestScore) {
+            r.bestScore = res.score;
+            isNewRecord = true;
+          }
+          if (res.won) {
+            r.wins = (r.wins || 0) + 1;
+            if (r.bestElapsed === null || res.elapsed < r.bestElapsed) {
+              r.bestElapsed = res.elapsed;
+            }
+          }
+          saveRecords(r);
+          renderRecords();
+          if (isNewRecord && res.score > 0) {
+            const box = document.getElementById('game-prank-box');
+            const txt = document.getElementById('game-prank-text');
+            txt.textContent = `Побит личный рекорд: ${res.score} очков!`;
+            box.classList.remove('hidden');
+          }
+        }
+      });
+
+      function launchGame() {
+        audio.init();
+        if (!audio.isRunning) audio.startBroadcast();
+        lobby.classList.add('hidden');
+        game.start(DIFFICULTIES[currentDiff]);
+      }
+
+      document.querySelectorAll('.diff-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.diff-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentDiff = btn.dataset.diff;
+        });
+      });
+
+      btnStart.addEventListener('click', launchGame);
+      document.getElementById('btn-game-retry').addEventListener('click', launchGame);
+      document.getElementById('btn-game-exit').addEventListener('click', () => game.stop(false));
+      document.getElementById('btn-game-abort').addEventListener('click', () => game.stop(false));
+
+      btnStyle.addEventListener('click', () => {
+        styleIndex = (styleIndex + 1) % SKULL_STYLES.length;
+        const st = SKULL_STYLES[styleIndex];
+        btnStyleLabel.textContent = st.label;
+        skull.setStyleMode(st.id);
+        bg.setActiveStyle(skull.getActiveStyle());
+      });
+
+      btnAudio.addEventListener('click', () => {
+        audio.init();
+        const muted = audio.toggleMute();
+        btnAudioLabel.textContent = muted ? 'ЗВУК: ВЫКЛ' : 'ЗВУК: ВКЛ';
+        btnAudio.classList.toggle('ctrl-btn-active', !muted);
+        btnAudio.classList.toggle('ctrl-btn-muted', muted);
+      });
+
+      btnFull.addEventListener('click', () => {
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        } else if (document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        bg.resize();
+        skull.resize();
+      });
+
+      const startMs = performance.now();
+      function loop(now) {
+        const t = (now - startMs) * 0.001;
+        bg.render(t, audio.getEnergy());
+        skull.render(t, audio.getJawLevel(), audio.getEnergy());
+        requestAnimationFrame(loop);
+      }
+
+      renderRecords();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
