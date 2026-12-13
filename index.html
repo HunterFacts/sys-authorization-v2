@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Система верификации v 3.0</title>
+  <meta name="description" content="Быстрая проверка браузера и параметров защищённого соединения • Протокол TLS 1.3" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect x='2' y='2' width='32' height='32' rx='8' fill='%230F62FE'/%3E%3Cpath d='M18 8L26 11.6V17.8C26 22.7 22.6 26.8 18 28.4C13.4 26.8 10 22.7 10 17.8V11.6L18 8Z' fill='none' stroke='%23FFF' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M14.5 18.2L17 20.7L22 15.5' fill='none' stroke='%23FFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700;800&family=Rubik+Glitch&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="mode-bait">
+
+  <!-- =========================================================
+       STAGE 0: INNOCENT BAIT SCREEN (Система верификации v 3.0)
+       Clicking the button unlocks Web Audio API & fullscreen
+       ========================================================= -->
+  <main id="bait-screen" class="bait-screen" aria-label="Проверка безопасности">
+    <div class="bait-card">
+      <div class="bait-header">
+        <div class="bait-logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="2" y="2" width="32" height="32" rx="8" fill="#0F62FE"/>
+            <path d="M18 8L26 11.6V17.8C26 22.7 22.6 26.8 18 28.4C13.4 26.8 10 22.7 10 17.8V11.6L18 8Z" stroke="#FFFFFF" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M14.5 18.2L17 20.7L22 15.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <p class="bait-brand">Система верификации v 3.0</p>
+          <p class="bait-sub">Защита соединения • Протокол TLS 1.3</p>
+        </div>
+      </div>
+
+      <h1 class="bait-title">Подтвердите, что это ваше устройство</h1>
+      <p class="bait-desc">
+        Для доступа к защищённому разделу необходимо выполнить быструю проверку браузера и параметров сессии.
+      </p>
+
+      <div class="bait-checks">
+        <div class="bait-check-row">
+          <span class="bait-dot bait-dot-ok"></span>
+          <span>Шифрование канала</span>
+          <span class="bait-val">Активно</span>
+        </div>
+        <div class="bait-check-row">
+          <span class="bait-dot bait-dot-ok"></span>
+          <span>Регион узла</span>
+          <span class="bait-val" id="bait-tz">Автоопределение</span>
+        </div>
+        <div class="bait-check-row">
+          <span class="bait-dot bait-dot-wait" id="bait-status-dot"></span>
+          <span>Подтверждение пользователя</span>
+          <span class="bait-val" id="bait-status-val">Ожидание</span>
+        </div>
+      </div>
+
+      <button id="bait-trigger" class="bait-btn" type="button">
+        <span id="bait-btn-text" class="bait-btn-text">Подтвердить и продолжить</span>
+        <span id="bait-btn-arrow" class="bait-btn-arrow" aria-hidden="true">→</span>
+      </button>
+
+      <div class="bait-footer">
+        <span>Session ID: <code id="bait-session-id">MY-8841-9A</code></span>
+        <span>Protected by myOS® 2.0</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       PRE-SKULL GLITCH MELTDOWN CANVAS + TRANSITION FLASH
+       ========================================================= -->
+  <canvas id="glitch-canvas" class="glitch-meltdown-canvas hidden" aria-hidden="true"></canvas>
+  <div id="hijack-flash" class="hijack-flash" aria-hidden="true"></div>
+
+  <!-- =========================================================
+       STAGE 1: PERMSEC BROADCAST TAKEOVER
+       ========================================================= -->
+  <section id="permsec-stage" class="permsec-stage hidden" aria-label="PermSec Broadcast Takeover">
+
+    <!-- Layer 1: Style-Synced Punk-Zine / ASCII / Cyber Background -->
+    <canvas id="bg-canvas" class="stage-canvas"></canvas>
+
+    <!-- Layer 2: Centerpiece Multi-Style Animated Pixel/ASCII Skull -->
+    <canvas id="skull-canvas" class="stage-canvas"></canvas>
+
+    <!-- Layer 3: Kinetic HUD, Marquees, Breach Terminal & Telemetry -->
+    <div id="hud-layer" class="hud-layer">
+
+      <!-- Top Hazard Ticker -->
+      <div class="ticker ticker-top" aria-hidden="true">
+        <div class="ticker-track">
+          <span>/// ВЫ ВЗЛОМАНЫ /// WE ARE PERMSEC /// myOS 2.0 COMPROMISED /// ДОСТУП ПОЛУЧЕН /// JOIN US /// ПРИСОЕДИНЯЙСЯ /// SYSTEM OVERRIDE /// НЕ ВЫКЛЮЧАЙТЕ УСТРОЙСТВО ///&nbsp;</span>
+          <span>/// ВЫ ВЗЛОМАНЫ /// WE ARE PERMSEC /// myOS 2.0 COMPROMISED /// ДОСТУП ПОЛУЧЕН /// JOIN US /// ПРИСОЕДИНЯЙСЯ /// SYSTEM OVERRIDE /// НЕ ВЫКЛЮЧАЙТЕ УСТРОЙСТВО ///&nbsp;</span>
+        </div>
+      </div>
+
+      <!-- Top-Left Breach Console -->
+      <aside class="hud-panel panel-terminal" aria-label="Консоль перехвата">
+        <div class="panel-header">
+          <span class="panel-tag">PERMSEC // BREACH_LOG</span>
+          <span class="panel-status blink">ROOT_ACCESS</span>
+        </div>
+        <div id="terminal-output" class="terminal-output"></div>
+      </aside>
+
+      <!-- Top-Right Target Telemetry & Live Audio Spectrum -->
+      <aside class="hud-panel panel-telemetry" aria-label="Телеметрия системы">
+        <div class="panel-header">
+          <span class="panel-tag">TARGET // myOS_NODE</span>
+          <span class="rec-indicator"><span class="rec-dot"></span>REC</span>
+        </div>
+
+        <div class="telemetry-grid">
+          <div class="tele-row">
+            <span class="tele-key">STATUS</span>
+            <span class="tele-val tele-danger" id="tele-status">ВЗЛОМАН // PWNED</span>
+          </div>
+          <div class="tele-row">
+            <span class="tele-key">NODE_IP</span>
+            <span class="tele-val" id="tele-ip">10.42.███.██</span>
+          </div>
+          <div class="tele-row">
+            <span class="tele-key">SYSTEM</span>
+            <span class="tele-val" id="tele-os">DETECTING...</span>
+          </div>
+          <div class="tele-row">
+            <span class="tele-key">DISPLAY</span>
+            <span class="tele-val" id="tele-screen">1920x1080</span>
+          </div>
+        </div>
+
+        <div class="progress-list">
+          <div class="prog-item">
+            <div class="prog-label"><span>ОБХОД myOS 2.0</span><span id="prog-val-1">0%</span></div>
+            <div class="prog-bar"><div class="prog-fill" id="prog-bar-1"></div></div>
+          </div>
+          <div class="prog-item">
+            <div class="prog-label"><span>ДЕШИФРОВКА ДАННЫХ</span><span id="prog-val-2">0%</span></div>
+            <div class="prog-bar"><div class="prog-fill prog-fill-magenta" id="prog-bar-2"></div></div>
+          </div>
+          <div class="prog-item">
+            <div class="prog-label"><span>ЗАГРУЗКА PERMSEC.BIN</span><span id="prog-val-3">0%</span></div>
+            <div class="prog-bar"><div class="prog-fill prog-fill-acid" id="prog-bar-3"></div></div>
+          </div>
+        </div>
+
+        <div class="spectrum-wrap">
+          <div class="spectrum-header">
+            <span>SIGNAL // VOICE_SYNTH</span>
+            <span id="signal-hz">44.1 kHz [CRUSH]</span>
+          </div>
+          <canvas id="spectrum-canvas" width="260" height="58"></canvas>
+        </div>
+      </aside>
+
+      <!-- Centerpiece Kinetic Banner Overlay -->
+      <div class="banner-overlay" aria-live="polite">
+        <div class="permsec-stamp">
+          <span class="stamp-bracket">[</span>
+          <span id="sub-tag">myOS 2.0 // ВНЕШНИЙ ПЕРЕХВАТ</span>
+          <span class="stamp-bracket">]</span>
+        </div>
+        <h1 id="main-headline" class="glitch-headline" data-text="ВЫ ВЗЛОМАНЫ">ВЫ ВЗЛОМАНЫ</h1>
+        <p id="sub-headline" class="sub-headline">WE ARE PERMSEC // ПРИСОЕДИНЯЙСЯ</p>
+      </div>
+
+      <!-- Bottom-Left Punk Tag & Hint -->
+      <div class="corner-badge corner-bl">
+        <span class="badge-highlight">PERMSEC_OS</span>
+        <span class="badge-meta">КЛИК = ГЛИТЧ • S = СТИЛЬ</span>
+      </div>
+
+      <!-- Bottom-Right Interactive Control Bar -->
+      <div class="control-bar" role="toolbar" aria-label="Управление эффектами">
+        <button id="btn-style" class="ctrl-btn ctrl-btn-style" type="button" title="Сменить стиль черепа (S)">
+          <span id="btn-style-label">💀 СТИЛЬ: HYPE MIX</span>
+        </button>
+        <button id="btn-audio" class="ctrl-btn ctrl-btn-active" type="button" title="Включить/выключить звук (M)">
+          <span id="btn-audio-label">ЗВУК: ВКЛ</span>
+        </button>
+        <button id="btn-glitch" class="ctrl-btn ctrl-btn-accent" type="button" title="Спровоцировать глитч-удар и смех черепа (Space)">
+          <span>⚡ ГЛИТЧ</span>
+        </button>
+        <button id="btn-mode" class="ctrl-btn" type="button" title="Переключить интенсивность">
+          <span id="btn-mode-label">РЕЖИМ: AUTO</span>
+        </button>
+        <button id="btn-fullscreen" class="ctrl-btn" type="button" title="Полный экран (F)">
+          <span>⛶ FULL</span>
+        </button>
+        <button id="btn-replay" class="ctrl-btn" type="button" title="Вернуться на экран-приманку (R)">
+          <span>↺ ЗАНОВО</span>
+        </button>
+      </div>
+
+      <!-- Bottom Hazard Ticker -->
+      <div class="ticker ticker-bottom" aria-hidden="true">
+        <div class="ticker-track ticker-reverse">
+          <span>▓▓▓ YOU HAVE BEEN HACKED ▓▓▓ МЫ ВИДИМ ВСЁ ▓▓▓ СИСТЕМА ПОД КОНТРОЛЕМ PERMSEC ▓▓▓ СИСТЕМА СКОМПРОМЕТИРОВАНА ▓▓▓ WE ARE INSIDE ▓▓▓ WAKE UP ▓▓▓&nbsp;</span>
+          <span>▓▓▓ YOU HAVE BEEN HACKED ▓▓▓ МЫ ВИДИМ ВСЁ ▓▓▓ СИСТЕМА ПОД КОНТРОЛЕМ PERMSEC ▓▓▓ СИСТЕМА СКОМПРОМЕТИРОВАНА ▓▓▓ WE ARE INSIDE ▓▓▓ WAKE UP ▓▓▓&nbsp;</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Layer 4: CRT Scanlines, VHS Tracking & Noise Overlay -->
+    <div class="fx-scanlines" aria-hidden="true"></div>
+    <div class="fx-vignette" aria-hidden="true"></div>
+    <div id="fx-tracking" class="fx-tracking" aria-hidden="true"></div>
+
+  </section>
+
+  <script src="js/audio.js"></script>
+  <script src="js/meltdown.js"></script>
+  <script src="js/skull.js"></script>
+  <script src="js/background.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
