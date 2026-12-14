@@ -11,14 +11,7 @@
 (function () {
   'use strict';
 
-  const SKULL_STYLES = [
-    { id: 'mix',   label: '💀 СТИЛЬ: HYPE MIX' },
-    { id: 'punk',  label: '💀 СТИЛЬ: PUNK ZINE' },
-    { id: 'neon',  label: '💀 СТИЛЬ: NEON CYBER' },
-    { id: 'ascii', label: '💀 СТИЛЬ: ASCII VIDEO' },
-    { id: 'acid',  label: '💀 СТИЛЬ: ACID POSTER' },
-    { id: 'holo',  label: '💀 СТИЛЬ: HOLO SCAN' }
-  ];
+  const SKULL_STYLES = window.PermSecSkullRenderer.getStyleMenu();
 
   const CHROMA_MODES = [
     { id: 'cyber', label: 'ФОН: КИБЕР',        color: null },
@@ -1164,7 +1157,10 @@
     '3': 'angry',
     '4': 'heart',
     '5': 'dollar',
-    '6': 'alert'
+    '6': 'alert',
+    '7': 'fire',
+    '8': 'star',
+    '9': 'spiral'
   };
 
   window.addEventListener('keydown', (e) => {

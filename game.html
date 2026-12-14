@@ -332,14 +332,7 @@
         insane: { targetGoal: 24, startTimeSec: 25, spawnIntervalMs: 390, lifetimeMult: 0.72 }
       };
 
-      const SKULL_STYLES = [
-        { id: 'mix',   label: '💀 СТИЛЬ: HYPE MIX' },
-        { id: 'punk',  label: '💀 СТИЛЬ: PUNK ZINE' },
-        { id: 'neon',  label: '💀 СТИЛЬ: NEON CYBER' },
-        { id: 'ascii', label: '💀 СТИЛЬ: ASCII VIDEO' },
-        { id: 'acid',  label: '💀 СТИЛЬ: ACID POSTER' },
-        { id: 'holo',  label: '💀 СТИЛЬ: HOLO SCAN' }
-      ];
+      const SKULL_STYLES = window.PermSecSkullRenderer.getStyleMenu();
 
       const STORAGE_KEY = 'permsec_arcade_records_v1';
       let currentDiff = 'normal';

@@ -51,14 +51,7 @@
     { id: 'overload', label: 'РЕЖИМ: OVERLOAD' }
   ];
 
-  const SKULL_STYLES = [
-    { id: 'mix',   label: '💀 СТИЛЬ: HYPE MIX' },
-    { id: 'punk',  label: '💀 СТИЛЬ: PUNK ZINE' },
-    { id: 'neon',  label: '💀 СТИЛЬ: NEON CYBER' },
-    { id: 'ascii', label: '💀 СТИЛЬ: ASCII VIDEO' },
-    { id: 'acid',  label: '💀 СТИЛЬ: ACID POSTER' },
-    { id: 'holo',  label: '💀 СТИЛЬ: HOLO SCAN' }
-  ];
+  const SKULL_STYLES = window.PermSecSkullRenderer.getStyleMenu();
 
   // Parse optional personalized prank token from URL (?token=... or ?name=...)
   const prankData = (window.PermSecPrank && window.PermSecPrank.parsePrankFromSearch()) || null;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PERMSEC INVADERS // Неоновая аркада</title>
+  <title>PERMSEC INVADERS // Кастомные Черепки &amp; Босс-Череп</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Rubik+Glitch&display=swap" rel="stylesheet" />
@@ -19,11 +19,11 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      padding: 14px;
       user-select: none;
     }
     .shell {
-      width: min(96vw, 840px);
+      width: min(96vw, 860px);
       background: #08080f;
       border: 2px solid #ffffff;
       box-shadow: 6px 6px 0 var(--magenta), -5px -5px 0 var(--cyan);
@@ -62,7 +62,7 @@
       text-align: center;
     }
     .hud span { display: block; font-size: 9px; color: #9ca3af; }
-    .hud strong { font-size: 16px; color: #ffffff; }
+    .hud strong { font-size: 15px; color: #ffffff; }
     #inv-lives { color: var(--magenta); }
     .board {
       position: relative;
@@ -76,44 +76,77 @@
     .overlay {
       position: absolute;
       inset: 0;
-      background: rgba(5, 5, 10, 0.84);
+      background: rgba(5, 5, 11, 0.88);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       text-align: center;
-      padding: 20px;
-      gap: 14px;
+      padding: 16px;
+      gap: 11px;
+      overflow-y: auto;
     }
     .overlay.hidden { display: none; }
     .overlay h1 {
       font-family: var(--font-glitch), var(--font-mono);
-      font-size: clamp(28px, 5vw, 48px);
+      font-size: clamp(24px, 4.5vw, 42px);
       font-weight: 400;
       text-shadow: 3px 0 0 var(--magenta), -3px 0 0 var(--cyan);
     }
-    .overlay p { font-size: 13px; color: #d4d4dc; max-width: 480px; line-height: 1.5; }
+    .overlay p { font-size: 12px; color: #d4d4dc; max-width: 520px; line-height: 1.45; }
+    .custom-section {
+      width: 100%;
+      max-width: 560px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .custom-label { font-size: 10px; font-weight: 800; color: var(--cyan); letter-spacing: 0.12em; }
+    .pick-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .pick-btn {
+      appearance: none;
+      background: rgba(255,255,255,0.05);
+      color: #d4d4dc;
+      border: 1.5px solid rgba(255,255,255,0.24);
+      padding: 7px 6px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .pick-btn:hover { border-color: var(--cyan); color: #ffffff; }
+    .pick-btn.pick-active {
+      background: rgba(212, 255, 0, 0.16);
+      border-color: var(--acid);
+      color: var(--acid);
+      box-shadow: 2px 2px 0 var(--magenta);
+    }
     .play-btn {
       background: var(--acid);
       color: #050508;
       border: none;
-      padding: 13px 26px;
+      padding: 12px 28px;
       font-family: var(--font-mono);
       font-size: 15px;
       font-weight: 800;
       letter-spacing: 0.12em;
       cursor: pointer;
       box-shadow: 4px 4px 0 var(--magenta), -3px -3px 0 var(--cyan);
+      margin-top: 4px;
     }
     .play-btn:hover { background: #ffffff; }
     .foot { margin-top: 10px; font-size: 11px; color: #9ca3af; text-align: center; }
-    @media (max-width: 600px) { .hud { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 620px) { .hud { grid-template-columns: repeat(3, 1fr); } .pick-row { grid-template-columns: repeat(2, 1fr); } }
   </style>
 </head>
 <body>
   <main class="shell">
     <header class="top">
-      <span class="brand">👾 PERMSEC INVADERS // myOS BREACH ARCADE</span>
+      <span class="brand">💀 PERMSEC INVADERS // КАСТОМНЫЕ ЧЕРЕПКИ</span>
       <div class="nav">
         <button id="inv-btn-mute" type="button">ЗВУК: ВКЛ</button>
         <a href="hub.html">☰ Все режимы</a>
@@ -133,13 +166,34 @@
       <div id="inv-overlay" class="overlay">
         <h1 id="inv-overlay-title">PERMSEC INVADERS</h1>
         <p id="inv-overlay-desc">
-          Отбивай волны дронов фаервола myOS! Собирай бонусы <strong>3X</strong> и <strong>⚡</strong>, сбивай жёлтые НЛО и побеждай боссов на каждой 3-й волне.
+          Отбивай волны наших кастомных черепков! Лови бонусы <strong>3X</strong>, <strong>⚡</strong>, <strong>🛡 (щиты)</strong> и <strong>EMP (взрыв)</strong> — на каждой 3-й волне выходит гигантский Череп-Босс!
         </p>
-        <button id="inv-btn-play" class="play-btn" type="button">⚡ СТАРТ</button>
+
+        <div class="custom-section">
+          <span class="custom-label">КАСТОМКА КОРАБЛЯ ИГРОКА:</span>
+          <div class="pick-row">
+            <button class="pick-btn pick-active" type="button" data-ship="skull">💀 ЧЕРЕП-БОЕЦ</button>
+            <button class="pick-btn" type="button" data-ship="bunny">🐰 КРОЛИК-ПУШКА</button>
+            <button class="pick-btn" type="button" data-ship="santa">🎄 САНИ САНТЫ</button>
+            <button class="pick-btn" type="button" data-ship="turret">⚡ КИБЕР-ТУРЕЛЬ</button>
+          </div>
+        </div>
+
+        <div class="custom-section">
+          <span class="custom-label">ВОЛНА КАСТОМНЫХ ЧЕРЕПКОВ:</span>
+          <div class="pick-row">
+            <button class="pick-btn pick-active" type="button" data-theme="mix">🔥 HYPE MIX</button>
+            <button class="pick-btn" type="button" data-theme="bunny">🐰 КРОЛИКИ</button>
+            <button class="pick-btn" type="button" data-theme="newyear">🎄 НОВЫЙ ГОД</button>
+            <button class="pick-btn" type="button" data-theme="oni">⚔️ ДЕМОНЫ ОНИ</button>
+          </div>
+        </div>
+
+        <button id="inv-btn-play" class="play-btn" type="button">⚡ В БОЙ!</button>
       </div>
     </div>
 
-    <p class="foot">Управление: ← / → или A / D + Пробел • Либо зажми мышь / палец прямо на игровом поле!</p>
+    <p class="foot">Управление: ← / → или A / D + Пробел • Либо зажми мышь / палец прямо на поле!</p>
   </main>
 
   <script src="js/invaders.js"></script>

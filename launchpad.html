@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LAUNCHPAD PERMSEC // Киберпанк драм-пэд и битмейкер</title>
+  <title>LAUNCHPAD PERMSEC // Drum &amp; Bass / Киберпанк битмейкер</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Rubik+Glitch&display=swap" rel="stylesheet" />
@@ -12,11 +12,12 @@
     .lp-wrap {
       position: relative;
       z-index: 20;
-      min-height: 100vh;
+      height: 100vh;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 12px 14px 16px;
+      padding: 12px 14px 14px;
       pointer-events: none;
     }
     .lp-top {
@@ -27,55 +28,61 @@
       gap: 8px;
       pointer-events: auto;
     }
+    .lp-top-right {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
     .lp-deck {
       width: min(96vw, 880px);
       margin: auto auto 0;
-      background: rgba(6, 6, 14, 0.92);
+      background: rgba(6, 6, 14, 0.9);
       border: 2px solid #ffffff;
       box-shadow: 5px 5px 0 var(--magenta), -4px -4px 0 var(--cyan);
-      padding: 12px;
+      padding: 10px 12px;
       pointer-events: auto;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
     }
     .lp-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
+      gap: 7px;
     }
     .lp-pad {
       appearance: none;
       position: relative;
-      padding: 14px 8px;
+      padding: 12px 6px;
       background: #080812;
-      color: #ffffff;
-      border: 2px solid rgba(255,255,255,0.35);
+      color: var(--pad-col, #ffffff);
+      border: 2px solid var(--pad-col, #ffffff);
       font-family: var(--font-mono);
       cursor: pointer;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 4px;
-      transition: transform 0.05s, background 0.06s;
+      gap: 3px;
+      transition: transform 0.05s, background 0.06s, box-shadow 0.06s;
     }
+    .pad-cyan    { --pad-col: #00f0ff; }
+    .pad-acid    { --pad-col: #d4ff00; }
+    .pad-white   { --pad-col: #f4f4f6; }
+    .pad-magenta { --pad-col: #ff005c; }
     .pad-key {
       position: absolute;
-      top: 4px;
+      top: 3px;
       left: 6px;
       font-size: 9px;
-      opacity: 0.65;
+      opacity: 0.7;
     }
     .pad-lbl { font-size: 11px; letter-spacing: 0.06em; }
-    .pad-cyan    { border-color: var(--cyan); color: var(--cyan); }
-    .pad-acid    { border-color: var(--acid); color: var(--acid); }
-    .pad-white   { border-color: #ffffff; color: #ffffff; }
-    .pad-magenta { border-color: var(--magenta); color: #ff77aa; }
     .lp-pad.pad-hit {
       transform: scale(0.95);
-      background: currentColor;
+      background: var(--pad-col);
       color: #050508 !important;
-      box-shadow: 0 0 22px currentColor;
+      box-shadow: 0 0 24px var(--pad-col);
     }
     .seq-controls {
       display: flex;
@@ -86,21 +93,29 @@
       border-top: 1px dashed rgba(255,255,255,0.22);
       font-size: 11px;
     }
-    .bpm-box { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--acid); font-weight: 800; }
-    .bpm-box input { width: 88px; accent-color: var(--acid); }
+    .bpm-box {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--acid);
+      font-weight: 800;
+      font-size: 10px;
+    }
+    .bpm-box input { width: 76px; accent-color: var(--acid); cursor: pointer; }
     .lp-seq { display: flex; flex-direction: column; gap: 4px; overflow-x: auto; }
-    .seq-row { display: grid; grid-template-columns: 52px repeat(16, minmax(18px, 1fr)); gap: 3px; align-items: center; }
+    .seq-row { display: grid; grid-template-columns: 48px repeat(16, minmax(18px, 1fr)); gap: 3px; align-items: center; }
     .seq-lbl { font-size: 9px; font-weight: 800; color: #9ca3af; }
     .seq-cell {
-      height: 22px;
+      height: 20px;
       background: rgba(255,255,255,0.06);
       border: 1px solid rgba(255,255,255,0.16);
       cursor: pointer;
     }
-    .seq-beat { border-color: rgba(0, 240, 255, 0.38); }
+    .seq-beat { border-color: rgba(0, 240, 255, 0.42); }
     .seq-on { background: var(--cyan); border-color: var(--cyan); }
-    .seq-now { box-shadow: inset 0 0 0 2px #ffffff, 0 0 10px var(--acid); background: var(--acid) !important; }
-    @media (max-width: 640px) { .lp-pad { padding: 10px 4px; } .pad-lbl { font-size: 9px; } .bpm-box { margin-left: 0; } }
+    .seq-now { box-shadow: inset 0 0 0 2px #ffffff, 0 0 12px var(--acid); background: var(--acid) !important; }
+    @media (max-width: 640px) { .lp-pad { padding: 9px 4px; } .pad-lbl { font-size: 9px; } .bpm-box { margin-left: 0; } }
   </style>
 </head>
 <body class="mode-permsec">
@@ -110,8 +125,12 @@
 
     <div class="lp-wrap">
       <header class="lp-top">
-        <span class="badge-highlight" style="padding:5px 10px;font-size:11px">🎛 LAUNCHPAD PERMSEC // 1234 • QWER • ASDF • ZXCV</span>
-        <a class="ctrl-btn" href="hub.html" style="text-decoration:none">☰ ХАБ</a>
+        <span class="badge-highlight" style="padding:5px 10px;font-size:11px">🎛 LAUNCHPAD PERMSEC // DnB • CYBER • PHONK</span>
+        <div class="lp-top-right">
+          <button id="lp-style" class="ctrl-btn ctrl-btn-style" type="button"><span id="lp-style-label">💀 СТИЛЬ: HYPE MIX</span></button>
+          <button id="lp-mute" class="ctrl-btn ctrl-btn-active" type="button">ЗВУК: ВКЛ</button>
+          <a class="ctrl-btn" href="hub.html" style="text-decoration:none">☰ ХАБ</a>
+        </div>
       </header>
 
       <main class="lp-deck">
@@ -119,14 +138,17 @@
 
         <div class="seq-controls">
           <button id="lp-play" class="ctrl-btn ctrl-btn-game" type="button">▶ ИГРАТЬ ЛУП</button>
+          <button class="ctrl-btn ctrl-btn-style" type="button" data-preset="dnb">🔥 DRUM &amp; BASS</button>
           <button class="ctrl-btn" type="button" data-preset="cyber">⚡ CYBERPUNK</button>
-          <button class="ctrl-btn" type="button" data-preset="phonk">🔥 PHONK</button>
-          <button class="ctrl-btn" type="button" data-preset="glitch">💀 GLITCH</button>
-          <button id="lp-clear" class="ctrl-btn" type="button">🗑 ОЧИСТИТЬ</button>
-          <label class="bpm-box">
-            <span id="lp-bpm-val">124 BPM</span>
-            <input id="lp-bpm" type="range" min="85" max="160" value="124" />
-          </label>
+          <button class="ctrl-btn" type="button" data-preset="phonk">💀 PHONK</button>
+          <button class="ctrl-btn" type="button" data-preset="glitch">⚡ GLITCH</button>
+          <button id="lp-clear" class="ctrl-btn" type="button">🗑</button>
+          <div class="bpm-box">
+            <span id="lp-bpm-val">172 BPM</span>
+            <input id="lp-bpm" type="range" min="85" max="185" value="172" />
+            <span>VOL</span>
+            <input id="lp-vol" type="range" min="0.1" max="1" step="0.05" value="0.78" />
+          </div>
         </div>
 
         <div id="lp-seq" class="lp-seq"></div>
