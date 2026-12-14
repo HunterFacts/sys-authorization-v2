@@ -1,6 +1,8 @@
 /* ==========================================================================
-   PERMSEC MUSIC VISUALIZER ENGINE (MP3/WAV + Live Mic + Built-in Cyber Beat)
-   Real-time multi-band FFT beat detection synced to 5-style PermSec Skull!
+   PERMSEC MUSIC VISUALIZER & LIVE AUDIO AVATAR ENGINE
+   Sources: PC System/Tab Audio (getDisplayMedia) | Live Mic | MP3/WAV | Demo Beat
+   + Dedicated Live Audio Avatar (GlitchTuber) mode with Voice Gate, Emotions
+     (keys 0-6) and OBS Chroma Key backgrounds (Green / Blue / Pure Black)!
    ========================================================================== */
 
 (function () {
@@ -15,22 +17,35 @@
     { id: 'holo',  label: '💀 СТИЛЬ: HOLO SCAN' }
   ];
 
+  const CHROMA_MODES = [
+    { id: 'cyber', label: 'ФОН: КИБЕР',        color: null },
+    { id: 'green', label: 'ФОН: ЗЕЛЁНЫЙ (OBS)', color: '#00ff00' },
+    { id: 'blue',  label: 'ФОН: СИНИЙ (OBS)',   color: '#0000ff' },
+    { id: 'black', label: 'ФОН: ЧЁРНЫЙ',        color: '#000000' }
+  ];
+
   // DOM References
-  const stage = document.getElementById('permsec-stage');
   const bgCanvas = document.getElementById('bg-canvas');
+  const bgCtx = bgCanvas.getContext('2d');
   const skullCanvas = document.getElementById('skull-canvas');
   const barsCanvas = document.getElementById('viz-bars-canvas');
   const barsCtx = barsCanvas.getContext('2d');
+  const fxScanlines = document.getElementById('viz-scanlines');
+  const fxVignette = document.getElementById('viz-vignette');
 
   const dropOverlay = document.getElementById('drop-overlay');
   const deck = document.getElementById('viz-deck');
   const topBar = document.getElementById('viz-topbar');
+  const avatarStrip = document.getElementById('avatar-strip');
   const unhideBtn = document.getElementById('btn-unhide');
 
   const fileInput = document.getElementById('audio-file-input');
   const btnUpload = document.getElementById('btn-upload');
+  const btnPcAudio = document.getElementById('btn-pc-audio');
   const btnDemo = document.getElementById('btn-demo');
   const btnMic = document.getElementById('btn-mic');
+  const btnAvatar = document.getElementById('btn-avatar');
+  const btnChroma = document.getElementById('btn-chroma');
   const btnPlay = document.getElementById('btn-play');
   const btnStyle = document.getElementById('btn-style');
   const btnStyleLabel = document.getElementById('btn-style-label');
@@ -45,7 +60,9 @@
   const seekRange = document.getElementById('seek-range');
   const volRange = document.getElementById('vol-range');
   const sensRange = document.getElementById('sens-range');
+  const gateRange = document.getElementById('gate-range');
   const bpmMeter = document.getElementById('bpm-meter');
+  const voiceLed = document.getElementById('voice-led');
 
   // Visual Engines
   const bg = new window.PermSecBackground(bgCanvas);
@@ -62,17 +79,22 @@
   let objectUrl = null;
   let micStream = null;
   let micSrcNode = null;
+  let pcStream = null;
+  let pcSrcNode = null;
 
-  // Source mode: 'idle' | 'file' | 'demo' | 'mic'
+  // Source mode: 'idle' | 'file' | 'demo' | 'mic' | 'system'
   let sourceMode = 'idle';
   let demoTimer = null;
   let demoStep = 0;
   let noiseBuf = null;
 
-  // Beat detection & visual smoothing
+  // Beat / Avatar state
   let styleIndex = 0;
+  let chromaIndex = 0;
+  let avatarMode = false;
   let autoBeatMix = true;
   let sensitivity = 1.25;
+  let voiceGate = 0.14;
   let rollingBass = 0.25;
   let lastBeatMs = 0;
   let beatDropCount = 0;
@@ -86,7 +108,7 @@
       audioCtx = new AudioCtx();
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 512;
-      analyser.smoothingTimeConstant = 0.72;
+      analyser.smoothingTimeConstant = 0.7;
       freqData = new Uint8Array(analyser.frequencyBinCount);
 
       masterGain = audioCtx.createGain();
@@ -94,7 +116,6 @@
       masterGain.connect(analyser);
       analyser.connect(audioCtx.destination);
 
-      // Noise buffer for procedural demo snare/hats
       const len = Math.floor(audioCtx.sampleRate * 1.2);
       noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
       const ch = noiseBuf.getChannelData(0);
@@ -121,9 +142,95 @@
       try { micSrcNode.disconnect(); } catch (_) {}
       micSrcNode = null;
     }
+    if (pcStream) {
+      pcStream.getTracks().forEach((t) => t.stop());
+      pcStream = null;
+    }
+    if (pcSrcNode) {
+      try { pcSrcNode.disconnect(); } catch (_) {}
+      pcSrcNode = null;
+    }
 
     btnDemo.classList.remove('viz-btn-on');
     btnMic.classList.remove('viz-btn-on');
+    btnPcAudio.classList.remove('viz-btn-on');
+  }
+
+  /* ------------------------------------------------------------------------
+     SOURCE 0: PC / SYSTEM / BROWSER TAB AUDIO CAPTURE (ZERO FILE UPLOAD!)
+     Uses getDisplayMedia() with audio enabled and feeds ONLY into analyser
+     so there is zero double-sound echo while listening to Spotify/YouTube/etc.
+     ------------------------------------------------------------------------ */
+  async function togglePcAudio() {
+    if (sourceMode === 'system') {
+      stopCurrentSource();
+      sourceMode = 'idle';
+      trackTitleEl.textContent = 'НАЖМИ 🔊 ЗВУК С ПК, 🎤 МИКРОФОН ИЛИ ПЕРЕТАЩИ MP3';
+      trackStatusEl.textContent = 'ОЖИДАНИЕ';
+      return;
+    }
+
+    ensureAudioContext();
+    stopCurrentSource();
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      trackStatusEl.textContent = 'ЗАХВАТ ПК НЕ ПОДДЕРЖИВАЕТСЯ В ЭТОМ БРАУЗЕРЕ';
+      return;
+    }
+
+    trackStatusEl.textContent = 'ВЫБЕРИ ВКЛАДКУ / ЭКРАН + ГАЛОЧКУ «ЗВУК»...';
+
+    try {
+      pcStream = await navigator.mediaDevices.getDisplayMedia({
+        video: { width: 1, height: 1, frameRate: 1 },
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false
+        }
+      });
+
+      const audioTracks = pcStream.getAudioTracks();
+      if (!audioTracks || audioTracks.length === 0) {
+        // User selected a window/screen without checking "Share system audio"
+        stopCurrentSource();
+        sourceMode = 'idle';
+        trackTitleEl.textContent = '⚠ ЗВУК НЕ ПЕРЕДАН — ОТМЕТЬ ГАЛОЧКУ «ПОДЕЛИТЬСЯ ЗВУКОМ» ПРИ ВЫБОРЕ!';
+        trackStatusEl.textContent = 'НЕТ АУДИОПОТОКА';
+        return;
+      }
+
+      // Build audio-only MediaStream for clean Web Audio analyser ingestion
+      const audioOnlyStream = new MediaStream(audioTracks);
+      pcSrcNode = audioCtx.createMediaStreamSource(audioOnlyStream);
+      // Connect ONLY to analyser (NOT audioCtx.destination) -> zero audio echo!
+      pcSrcNode.connect(analyser);
+
+      const trackLabel = audioTracks[0].label || 'Системный звук ПК';
+      audioTracks[0].addEventListener('ended', () => {
+        if (sourceMode === 'system') {
+          stopCurrentSource();
+          sourceMode = 'idle';
+          trackTitleEl.textContent = 'ЗАХВАТ ЗВУКА С ПК ОСТАНОВЛЕН';
+          trackStatusEl.textContent = 'ОЖИДАНИЕ';
+        }
+      });
+
+      sourceMode = 'system';
+      btnPcAudio.classList.add('viz-btn-on');
+      btnPlay.textContent = '▶ PLAY';
+      trackTitleEl.textContent = `🔊 ЗВУК С ПК: ${trackLabel}`;
+      trackStatusEl.textContent = 'PC AUDIO LIVE';
+      seekRange.disabled = true;
+      seekRange.value = 0;
+      timeCurEl.textContent = 'PC';
+      timeDurEl.textContent = 'LIVE';
+      skull.triggerGlitch(0.95, 'scream');
+    } catch (_) {
+      stopCurrentSource();
+      sourceMode = 'idle';
+      trackStatusEl.textContent = 'ЗАХВАТ ОТМЕНЁН';
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -197,7 +304,6 @@
     timeCurEl.textContent = 'LIVE';
     timeDurEl.textContent = '∞';
 
-    // 16th-note step at 126 BPM (~119ms per step)
     const stepMs = 119;
     demoTimer = setInterval(() => {
       if (!audioCtx || audioCtx.state !== 'running') return;
@@ -205,7 +311,6 @@
       const s = demoStep % 16;
       demoStep++;
 
-      // 4-on-the-floor punchy kick (steps 0, 4, 8, 12 + syncopated kick on 14 every 2nd bar)
       if (s % 4 === 0 || (s === 14 && (demoStep >> 4) % 2 === 1)) {
         const kick = audioCtx.createOscillator();
         const kg = audioCtx.createGain();
@@ -220,7 +325,6 @@
         kick.stop(now + 0.24);
       }
 
-      // Crunchy cyber snare on steps 4 and 12
       if (s === 4 || s === 12) {
         const sn = audioCtx.createBufferSource();
         sn.buffer = noiseBuf;
@@ -236,7 +340,6 @@
         sn.start(now, Math.random() * 0.4, 0.14);
       }
 
-      // Crisp offbeat hi-hat
       if (s % 2 === 1) {
         const hat = audioCtx.createBufferSource();
         hat.buffer = noiseBuf;
@@ -252,7 +355,6 @@
         hat.start(now, Math.random() * 0.4, 0.05);
       }
 
-      // Gritty synth bass
       const bassF = DEMO_BASS[s];
       if (bassF) {
         const osc = audioCtx.createOscillator();
@@ -273,7 +375,6 @@
         osc.stop(now + 0.17);
       }
 
-      // Vocal-range cyber arp lead (makes skull jaw dance!)
       const arpF = DEMO_ARP[s];
       if (arpF && (demoStep >> 4) % 4 !== 0) {
         const lead = audioCtx.createOscillator();
@@ -291,16 +392,17 @@
   }
 
   /* ------------------------------------------------------------------------
-     SOURCE 3: LIVE MICROPHONE (GLITCHTUBER / REAL-TIME VOICE SKULL!)
+     SOURCE 3: LIVE MICROPHONE (GLITCHTUBER / REAL-TIME VOICE AVATAR)
      ------------------------------------------------------------------------ */
-  async function toggleMic() {
-    if (sourceMode === 'mic') {
+  async function toggleMic(forceEnable = false) {
+    if (sourceMode === 'mic' && !forceEnable) {
       stopCurrentSource();
       sourceMode = 'idle';
-      trackTitleEl.textContent = 'ПЕРЕТАЩИ MP3/WAV ИЛИ НАЖМИ ДЕМО-БИТ';
+      trackTitleEl.textContent = 'НАЖМИ 🔊 ЗВУК С ПК, 🎤 МИКРОФОН ИЛИ ПЕРЕТАЩИ MP3';
       trackStatusEl.textContent = 'ОЖИДАНИЕ';
       return;
     }
+    if (sourceMode === 'mic' && forceEnable) return;
 
     ensureAudioContext();
     stopCurrentSource();
@@ -313,11 +415,12 @@
     try {
       micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       micSrcNode = audioCtx.createMediaStreamSource(micStream);
-      // Connect ONLY to analyser (not destination) so there is zero speaker feedback!
       micSrcNode.connect(analyser);
       sourceMode = 'mic';
       btnMic.classList.add('viz-btn-on');
-      trackTitleEl.textContent = '🎤 ЖИВОЙ МИКРОФОН // ГОЛОСОВОЙ ЧЕРЕП';
+      trackTitleEl.textContent = avatarMode
+        ? '🎭 ЖИВОЙ АВАТАР // МИКРОФОН АКТИВЕН (КЛАВИШИ 0-6 = ЭМОЦИИ)'
+        : '🎤 ЖИВОЙ МИКРОФОН // ГОЛОСОВОЙ ЧЕРЕП';
       trackStatusEl.textContent = 'MIC LIVE';
       seekRange.disabled = true;
       timeCurEl.textContent = 'MIC';
@@ -328,7 +431,50 @@
   }
 
   /* ------------------------------------------------------------------------
-     FFT ANALYSIS, BEAT DETECTOR & MIRROR SPECTRUM RENDERER
+     LIVE AUDIO AVATAR MODE (VOICE GATE + EMOTIONS + OBS CHROMA KEY!)
+     ------------------------------------------------------------------------ */
+  function toggleAvatarMode() {
+    avatarMode = !avatarMode;
+    btnAvatar.classList.toggle('viz-btn-on', avatarMode);
+    avatarStrip.classList.toggle('hidden', !avatarMode);
+
+    if (avatarMode) {
+      // Auto-enable microphone if nothing is currently playing so Avatar works in 1 click!
+      if (sourceMode === 'idle') {
+        toggleMic(true);
+      } else if (sourceMode === 'mic') {
+        trackTitleEl.textContent = '🎭 ЖИВОЙ АВАТАР // МИКРОФОН АКТИВЕН (КЛАВИШИ 0-6 = ЭМОЦИИ)';
+      }
+      applyChromaMode();
+    } else {
+      // Restore normal cyber visualizer settings
+      chromaIndex = 0;
+      applyChromaMode();
+      setAvatarEmotion(null);
+    }
+  }
+
+  function applyChromaMode() {
+    const mode = CHROMA_MODES[chromaIndex];
+    btnChroma.textContent = mode.label;
+    const isSolidKey = Boolean(mode.color);
+
+    // Disable scanlines, vignette & skull targeting frame on OBS chroma-key backgrounds for clean cutout!
+    fxScanlines.classList.toggle('hidden', isSolidKey);
+    fxVignette.classList.toggle('hidden', isSolidKey);
+    skull.setHideAuraFrame(isSolidKey);
+  }
+
+  function setAvatarEmotion(eyeId) {
+    skull.setLockedEyeMode(eyeId);
+    document.querySelectorAll('.emo-btn').forEach((b) => {
+      const target = b.dataset.emo || '';
+      b.classList.toggle('emo-active', target === (eyeId || ''));
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     FFT ANALYSIS, BEAT / VOICE DETECTOR & SPECTRUM RENDERER
      ------------------------------------------------------------------------ */
   function resizeAll() {
     bg.resize();
@@ -379,6 +525,7 @@
     let bass = 0;
     let mid = 0;
     let totalEnergy = 0;
+    let targetJaw = 0;
 
     if (analyser && freqData && sourceMode !== 'idle') {
       analyser.getByteFrequencyData(freqData);
@@ -387,45 +534,85 @@
       for (let i = 0; i < 7; i++) bass += freqData[i];
       bass = Math.min(1, (bass / (7 * 255)) * sensitivity);
 
-      // Vocals / Midrange (bins 8..46) -> drives Skull Jaw!
-      for (let i = 8; i < 46; i++) mid += freqData[i];
-      mid = Math.min(1, (mid / (38 * 255)) * sensitivity * 1.15);
+      // Vocals / Midrange (bins 6..44)
+      for (let i = 6; i < 44; i++) mid += freqData[i];
+      mid = Math.min(1, (mid / (38 * 255)) * sensitivity * 1.25);
 
-      totalEnergy = Math.min(1.2, bass * 0.65 + mid * 0.55);
+      if (avatarMode) {
+        // PNGTuber / GlitchTuber Voice Gate physics!
+        // Below noise gate -> jaw stays cleanly shut; above gate -> responsive mouth talk; shout -> overload glitch!
+        const voiceLevel = Math.max(mid, bass * 0.75);
+        const speaking = voiceLevel > voiceGate;
+        const shouting = voiceLevel > Math.min(0.92, voiceGate + 0.46);
 
-      // Smart adaptive kick/beat detector
-      rollingBass = rollingBass * 0.92 + bass * 0.08;
-      const isKickDrop = bass > Math.max(0.46, rollingBass * 1.32) && (nowMs - lastBeatMs > 230);
-
-      if (isKickDrop) {
-        lastBeatMs = nowMs;
-        beatDropCount++;
-        skull.triggerGlitch(Math.min(1.3, 0.55 + bass * 0.75), bass > 0.82 ? 'scream' : 'laugh');
-        bg.pulse(Math.min(1.2, 0.6 + bass * 0.65));
-
-        if (autoBeatMix && SKULL_STYLES[styleIndex].id === 'mix' && beatDropCount % 6 === 0) {
-          skull.pickNextMixStyle();
+        if (voiceLed) {
+          voiceLed.textContent = shouting ? '🔴 КРИК / OVERLOAD' : (speaking ? '🟢 ГОВОРИТ' : '⚪ ТИШИНА');
+          voiceLed.className = `voice-led ${shouting ? 'led-shout' : (speaking ? 'led-talk' : '')}`;
         }
+
+        if (speaking) {
+          const normalized = Math.min(1, (voiceLevel - voiceGate) / Math.max(0.18, 0.72 - voiceGate));
+          targetJaw = Math.min(1, 0.22 + normalized * 0.92);
+          totalEnergy = normalized * 0.85;
+
+          if (shouting && (nowMs - lastBeatMs > 280)) {
+            lastBeatMs = nowMs;
+            skull.triggerGlitch(1.1, 'scream');
+            bg.pulse(1.0);
+          }
+        } else {
+          targetJaw = 0;
+          totalEnergy = 0.04;
+        }
+        bpmMeter.textContent = `VOICE ${Math.round(voiceLevel * 100)}% • GATE ${Math.round(voiceGate * 100)}%`;
+      } else {
+        // Music Beat Visualizer mode
+        targetJaw = mid;
+        totalEnergy = Math.min(1.2, bass * 0.65 + mid * 0.55);
+
+        rollingBass = rollingBass * 0.92 + bass * 0.08;
+        const isKickDrop = bass > Math.max(0.45, rollingBass * 1.3) && (nowMs - lastBeatMs > 230);
+
+        if (isKickDrop) {
+          lastBeatMs = nowMs;
+          beatDropCount++;
+          skull.triggerGlitch(Math.min(1.3, 0.55 + bass * 0.75), bass > 0.82 ? 'scream' : 'laugh');
+          bg.pulse(Math.min(1.2, 0.6 + bass * 0.65));
+
+          if (autoBeatMix && SKULL_STYLES[styleIndex].id === 'mix' && beatDropCount % 6 === 0) {
+            skull.pickNextMixStyle();
+          }
+        }
+        bpmMeter.textContent = `BASS ${Math.round(bass * 100)}% • MID ${Math.round(mid * 100)}%`;
       }
-      bpmMeter.textContent = `BASS ${Math.round(bass * 100)}% • MID ${Math.round(mid * 100)}%`;
     } else {
-      // Gentle idle breathing
-      mid = 0.04 + Math.abs(Math.sin(t * 2)) * 0.04;
-      totalEnergy = 0.08;
-      bpmMeter.textContent = 'IDLE // READY';
+      targetJaw = avatarMode ? 0 : (0.04 + Math.abs(Math.sin(t * 2)) * 0.04);
+      totalEnergy = 0.06;
+      bpmMeter.textContent = avatarMode ? 'AVATAR // READY' : 'IDLE // READY';
+      if (voiceLed) {
+        voiceLed.textContent = '⚪ НЕТ СИГНАЛА';
+        voiceLed.className = 'voice-led';
+      }
     }
 
-    // Smooth jaw response (snappy open, clean close)
-    const jawRate = mid > smoothJaw ? 0.55 : 0.28;
-    smoothJaw += (mid - smoothJaw) * jawRate;
+    const jawRate = targetJaw > smoothJaw ? 0.62 : 0.34;
+    smoothJaw += (targetJaw - smoothJaw) * jawRate;
+    if (smoothJaw < 0.02) smoothJaw = 0;
 
-    bg.render(t, totalEnergy);
+    // Render Background (Either normal PermSec ASCII chaos OR pure OBS Chroma Key solid fill!)
+    const chroma = CHROMA_MODES[chromaIndex];
+    if (chroma && chroma.color) {
+      bgCtx.fillStyle = chroma.color;
+      bgCtx.fillRect(0, 0, bg.width, bg.height);
+    } else {
+      bg.render(t, totalEnergy);
+    }
+
     skull.render(t, Math.min(1, smoothJaw), totalEnergy);
 
     const rect = barsCanvas.getBoundingClientRect();
     renderSpectrumBars(rect.width, rect.height, sourceMode !== 'idle' ? freqData : null);
 
-    // Update file timeline bar
     if (sourceMode === 'file' && mediaEl && isFinite(mediaEl.duration) && mediaEl.duration > 0) {
       timeCurEl.textContent = formatTime(mediaEl.currentTime);
       timeDurEl.textContent = formatTime(mediaEl.duration);
@@ -436,15 +623,28 @@
   }
 
   /* ------------------------------------------------------------------------
-     CONTROLS & DRAG-AND-DROP EVENTS
+     CONTROLS, AVATAR HOTKEYS & DRAG-AND-DROP EVENTS
      ------------------------------------------------------------------------ */
+  btnPcAudio.addEventListener('click', togglePcAudio);
   btnUpload.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', (e) => {
     if (e.target.files && e.target.files[0]) loadAudioFile(e.target.files[0]);
   });
 
   btnDemo.addEventListener('click', startDemoBeat);
-  btnMic.addEventListener('click', toggleMic);
+  btnMic.addEventListener('click', () => toggleMic(false));
+  btnAvatar.addEventListener('click', toggleAvatarMode);
+
+  btnChroma.addEventListener('click', () => {
+    chromaIndex = (chromaIndex + 1) % CHROMA_MODES.length;
+    applyChromaMode();
+  });
+
+  document.querySelectorAll('.emo-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setAvatarEmotion(btn.dataset.emo || null);
+    });
+  });
 
   btnPlay.addEventListener('click', () => {
     if (sourceMode === 'file' && mediaEl) {
@@ -479,6 +679,10 @@
     sensitivity = parseFloat(sensRange.value);
   });
 
+  gateRange.addEventListener('input', () => {
+    voiceGate = parseFloat(gateRange.value);
+  });
+
   btnStyle.addEventListener('click', () => {
     styleIndex = (styleIndex + 1) % SKULL_STYLES.length;
     const st = SKULL_STYLES[styleIndex];
@@ -507,7 +711,7 @@
     else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
   });
 
-  // Drag & Drop MP3/WAV anywhere on the window!
+  // Drag & Drop MP3/WAV anywhere on the window
   ['dragenter', 'dragover'].forEach((ev) => {
     window.addEventListener(ev, (e) => {
       e.preventDefault();
@@ -527,7 +731,23 @@
     });
   });
 
+  // Keyboard shortcuts (including 0-6 live avatar emotion hotkeys!)
+  const EMO_KEY_MAP = {
+    '0': null,
+    '1': 'x',
+    '2': 'laugh',
+    '3': 'angry',
+    '4': 'heart',
+    '5': 'dollar',
+    '6': 'alert'
+  };
+
   window.addEventListener('keydown', (e) => {
+    if (avatarMode && Object.prototype.hasOwnProperty.call(EMO_KEY_MAP, e.key)) {
+      setAvatarEmotion(EMO_KEY_MAP[e.key]);
+      return;
+    }
+
     if (e.key === 'h' || e.key === 'H' || e.key === 'р' || e.key === 'Р') toggleHideHud();
     else if (e.code === 'Space') { e.preventDefault(); btnPlay.click(); }
     else if (e.key === 's' || e.key === 'S' || e.key === 'ы' || e.key === 'Ы') btnStyle.click();

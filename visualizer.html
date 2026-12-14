@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PERMSEC // Музыкальный бит-визуализатор</title>
+  <title>PERMSEC // Музыкальный визуализатор + Живой аватар</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Rubik+Glitch&display=swap" rel="stylesheet" />
@@ -69,11 +69,11 @@
     .viz-deck {
       position: absolute;
       left: 50%;
-      bottom: 16px;
+      bottom: 14px;
       transform: translateX(-50%);
-      width: min(95vw, 940px);
+      width: min(96vw, 980px);
       z-index: 25;
-      background: rgba(6, 6, 12, 0.9);
+      background: rgba(6, 6, 12, 0.92);
       border: 2px solid #ffffff;
       box-shadow: 5px 5px 0 var(--magenta), -4px -4px 0 var(--cyan);
       padding: 12px 14px 12px;
@@ -93,11 +93,92 @@
 
     #viz-bars-canvas {
       width: 100%;
-      height: 62px;
+      height: 58px;
       display: block;
       background: rgba(2, 2, 5, 0.85);
       border: 1px solid rgba(255, 255, 255, 0.2);
       margin-bottom: 10px;
+    }
+
+    /* Live Audio Avatar Studio Strip */
+    .avatar-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      background: rgba(0, 240, 255, 0.08);
+      border: 1.5px solid var(--cyan);
+      font-size: 11px;
+    }
+
+    .avatar-strip-title {
+      font-weight: 800;
+      color: var(--acid);
+      letter-spacing: 0.08em;
+    }
+
+    .voice-led {
+      padding: 2px 8px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #c5c9d6;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .voice-led.led-talk {
+      background: rgba(16, 185, 129, 0.25);
+      color: #6ee7b7;
+    }
+
+    .voice-led.led-shout {
+      background: rgba(255, 0, 92, 0.35);
+      color: #ffffff;
+    }
+
+    .emo-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .emo-btn {
+      appearance: none;
+      background: #06060c;
+      color: #e4e4e7;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      padding: 4px 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .emo-btn:hover {
+      border-color: var(--acid);
+      color: var(--acid);
+    }
+
+    .emo-btn.emo-active {
+      background: var(--acid);
+      border-color: var(--acid);
+      color: #050507;
+    }
+
+    .gate-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      color: #d4d4dc;
+      margin-left: auto;
+    }
+
+    .gate-label input[type="range"] {
+      width: 68px;
+      accent-color: var(--magenta);
+      cursor: pointer;
     }
 
     .viz-meta-row {
@@ -142,7 +223,7 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
     }
 
     .viz-btn-on {
@@ -151,11 +232,29 @@
       color: #ffffff !important;
     }
 
+    .ctrl-btn-pc {
+      background: var(--cyan);
+      border-color: var(--cyan);
+      color: #050507;
+      box-shadow: 2px 2px 0 var(--magenta);
+    }
+
+    .ctrl-btn-pc:hover {
+      background: var(--acid);
+      border-color: var(--acid);
+      color: #050507;
+    }
+
+    .ctrl-btn-avatar {
+      border-color: var(--acid);
+      color: var(--acid);
+    }
+
     .sliders-group {
       margin-left: auto;
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       font-size: 10px;
       color: #c5c9d6;
     }
@@ -167,7 +266,7 @@
     }
 
     .sliders-group input[type="range"] {
-      width: 72px;
+      width: 66px;
       accent-color: var(--acid);
       cursor: pointer;
     }
@@ -199,8 +298,8 @@
 
     .unhide-btn:hover { opacity: 1; }
 
-    @media (max-width: 720px) {
-      .sliders-group { margin-left: 0; width: 100%; justify-content: space-between; }
+    @media (max-width: 780px) {
+      .sliders-group, .gate-label { margin-left: 0; width: 100%; justify-content: space-between; }
     }
   </style>
 </head>
@@ -226,8 +325,30 @@
     <div id="viz-deck" class="viz-deck">
       <canvas id="viz-bars-canvas"></canvas>
 
+      <!-- Live Audio Avatar Controls (Shown when "🎭 ЖИВОЙ АВАТАР" is active) -->
+      <div id="avatar-strip" class="avatar-strip hidden">
+        <span class="avatar-strip-title">🎭 АВАТАР</span>
+        <span id="voice-led" class="voice-led">⚪ ТИШИНА</span>
+
+        <div class="emo-group" title="Горячие клавиши 0-6">
+          <button class="emo-btn emo-active" type="button" data-emo="">0 АВТО</button>
+          <button class="emo-btn" type="button" data-emo="x">1 ✕</button>
+          <button class="emo-btn" type="button" data-emo="laugh">2 ^ ^</button>
+          <button class="emo-btn" type="button" data-emo="angry">3 &gt; &lt;</button>
+          <button class="emo-btn" type="button" data-emo="heart">4 ♥</button>
+          <button class="emo-btn" type="button" data-emo="dollar">5 $</button>
+          <button class="emo-btn" type="button" data-emo="alert">6 !</button>
+        </div>
+
+        <button id="btn-chroma" class="ctrl-btn" type="button" title="Переключить фон / хромакей для OBS">ФОН: КИБЕР</button>
+
+        <label class="gate-label" title="Порог срабатывания голоса (отсекает шум клавиатуры)">
+          ПОРОГ <input id="gate-range" type="range" min="0.03" max="0.45" step="0.01" value="0.14" />
+        </label>
+      </div>
+
       <div class="viz-meta-row">
-        <span id="track-title" class="track-title">ПЕРЕТАЩИ MP3/WAV СЮДА ИЛИ НАЖМИ ▶ ДЕМО-БИТ</span>
+        <span id="track-title" class="track-title">НАЖМИ 🔊 ЗВУК С ПК (SPOTIFY / YOUTUBE), 🎭 ЖИВОЙ АВАТАР ИЛИ ПЕРЕТАЩИ MP3</span>
         <span id="track-status" class="track-status">ОЖИДАНИЕ</span>
       </div>
 
@@ -239,11 +360,13 @@
 
       <div class="deck-controls">
         <input id="audio-file-input" type="file" accept="audio/*" class="hidden" />
-        <button id="btn-play" class="ctrl-btn ctrl-btn-game" type="button">▶ PLAY</button>
-        <button id="btn-upload" class="ctrl-btn ctrl-btn-style" type="button">📁 MP3 / WAV</button>
+        <button id="btn-pc-audio" class="ctrl-btn ctrl-btn-pc" type="button" title="Ловить звук с компьютера или вкладки браузера (Spotify, YouTube, игры)">🔊 ЗВУК С ПК</button>
+        <button id="btn-avatar" class="ctrl-btn ctrl-btn-avatar" type="button" title="Режим живого аудио-аватара (микрофон + эмоции 0-6 + хромакей OBS)">🎭 ЖИВОЙ АВАТАР</button>
+        <button id="btn-mic" class="ctrl-btn" type="button" title="Захват микрофона">🎤 МИКРОФОН</button>
         <button id="btn-demo" class="ctrl-btn ctrl-btn-accent" type="button">⚡ ДЕМО-БИТ</button>
-        <button id="btn-mic" class="ctrl-btn" type="button">🎤 МИКРОФОН</button>
-        <button id="btn-style" class="ctrl-btn" type="button"><span id="btn-style-label">💀 СТИЛЬ: HYPE MIX</span></button>
+        <button id="btn-upload" class="ctrl-btn" type="button">📁 MP3</button>
+        <button id="btn-play" class="ctrl-btn" type="button">▶ PLAY</button>
+        <button id="btn-style" class="ctrl-btn ctrl-btn-style" type="button"><span id="btn-style-label">💀 СТИЛЬ: HYPE MIX</span></button>
         <button id="btn-beat-mix" class="ctrl-btn ctrl-btn-active" type="button">⚡ БИТ-СМЕНА: ВКЛ</button>
         <button id="btn-hide" class="ctrl-btn" type="button" title="Скрыть панель (H)">👁 HUD</button>
         <button id="btn-full" class="ctrl-btn" type="button" title="Полный экран (F)">⛶</button>
@@ -258,8 +381,8 @@
     <button id="btn-unhide" class="ctrl-btn unhide-btn hidden" type="button">👁 ПОКАЗАТЬ ПАНЕЛЬ (H)</button>
     <div id="drop-overlay" class="drop-overlay hidden">БРОСЬ АУДИОФАЙЛ СЮДА ⚡</div>
 
-    <div class="fx-scanlines" aria-hidden="true"></div>
-    <div class="fx-vignette" aria-hidden="true"></div>
+    <div id="viz-scanlines" class="fx-scanlines" aria-hidden="true"></div>
+    <div id="viz-vignette" class="fx-vignette" aria-hidden="true"></div>
   </section>
 
   <script src="js/skull.js"></script>

@@ -222,7 +222,9 @@
 
       this.glitchPower = 0;
       this.eyeMode = 'x';
+      this.lockedEyeMode = null;
       this.eyeTimer = 0;
+      this.hideAuraFrame = false;
       this.cutinMode = null;
       this.cutinTimer = 0;
       this.intensityMode = 'auto';
@@ -262,6 +264,20 @@
 
     setMode(mode) {
       this.intensityMode = mode;
+    }
+
+    setLockedEyeMode(mode) {
+      this.lockedEyeMode = mode || null;
+      if (this.lockedEyeMode) {
+        this.eyeMode = this.lockedEyeMode;
+        this.eyeTimer = 999999;
+      } else {
+        this.eyeTimer = 1;
+      }
+    }
+
+    setHideAuraFrame(hide) {
+      this.hideAuraFrame = Boolean(hide);
     }
 
     setStyleMode(mode) {
@@ -407,7 +423,9 @@
         this.glitchPower = Math.max(this.glitchPower, 0.24 + Math.random() * 0.3);
       }
 
-      if (this.eyeTimer > 0) {
+      if (this.lockedEyeMode) {
+        this.eyeMode = this.lockedEyeMode;
+      } else if (this.eyeTimer > 0) {
         this.eyeTimer--;
         if (this.eyeTimer === 0) {
           this.eyeMode = this.activeStyle === 'neon' ? 'x' : 'hollow';
@@ -461,7 +479,7 @@
       // Draw Intro Shockwave Rings & giant "ХА-ХА!" background bursts behind skull during pre-hack laugh
       if (this.introActive) {
         this._renderIntroBackdrop(bctx, W, H, baseX + skullW / 2, baseY + skullH / 2, jawLevel);
-      } else {
+      } else if (!this.hideAuraFrame) {
         this._renderStyleAura(bctx, baseX, baseY, skullW, skullH + jawDropPx, px, timeSec, jawLevel);
       }
 
