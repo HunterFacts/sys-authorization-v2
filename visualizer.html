@@ -181,6 +181,34 @@
       cursor: pointer;
     }
 
+    .device-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 10px;
+      color: #c5c9d6;
+    }
+
+    .device-select {
+      flex: 1;
+      min-width: 190px;
+      background: #06060c;
+      color: var(--cyan);
+      border: 1px solid rgba(0, 240, 255, 0.45);
+      padding: 5px 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .device-tip {
+      color: #a1a1aa;
+      font-size: 10px;
+    }
+
     .viz-meta-row {
       display: flex;
       justify-content: space-between;
@@ -347,8 +375,16 @@
         </label>
       </div>
 
+      <div class="device-row">
+        <span>🎛 АУДИО-ВХОД:</span>
+        <select id="audio-device-select" class="device-select" title="Выбрать Стерео микшер (динамики), VB-Cable или микрофон">
+          <option value="">Авто (нажми «Динамик» или «Микрофон» для списка устройств)</option>
+        </select>
+        <span id="device-tip" class="device-tip">Для захвата динамиков без экрана включи в Windows «Стерео микшер»</span>
+      </div>
+
       <div class="viz-meta-row">
-        <span id="track-title" class="track-title">НАЖМИ 🔊 ЗВУК С ПК (SPOTIFY / YOUTUBE), 🎭 ЖИВОЙ АВАТАР ИЛИ ПЕРЕТАЩИ MP3</span>
+        <span id="track-title" class="track-title">НАЖМИ 🔊 ДИНАМИК (МИКШЕР), 🖥 ЗВУК С ПК ИЛИ 🎭 ЖИВОЙ АВАТАР</span>
         <span id="track-status" class="track-status">ОЖИДАНИЕ</span>
       </div>
 
@@ -360,7 +396,8 @@
 
       <div class="deck-controls">
         <input id="audio-file-input" type="file" accept="audio/*" class="hidden" />
-        <button id="btn-pc-audio" class="ctrl-btn ctrl-btn-pc" type="button" title="Ловить звук с компьютера или вкладки браузера (Spotify, YouTube, игры)">🔊 ЗВУК С ПК</button>
+        <button id="btn-speaker" class="ctrl-btn ctrl-btn-pc" type="button" title="Взять звук напрямую с динамиков через Стерео микшер / VB-Cable (без захвата экрана)">🔊 ДИНАМИК</button>
+        <button id="btn-pc-audio" class="ctrl-btn" type="button" title="Захват системного звука / вкладки через диалог браузера (резерв, если нет Стерео микшера)">🖥 ЗВУК ВКЛАДКИ/ПК</button>
         <button id="btn-avatar" class="ctrl-btn ctrl-btn-avatar" type="button" title="Режим живого аудио-аватара (микрофон + эмоции 0-6 + хромакей OBS)">🎭 ЖИВОЙ АВАТАР</button>
         <button id="btn-mic" class="ctrl-btn" type="button" title="Захват микрофона">🎤 МИКРОФОН</button>
         <button id="btn-demo" class="ctrl-btn ctrl-btn-accent" type="button">⚡ ДЕМО-БИТ</button>
@@ -373,7 +410,7 @@
 
         <div class="sliders-group">
           <label>ГРОМК <input id="vol-range" type="range" min="0" max="1" step="0.02" value="0.78" /></label>
-          <label>ЧУВСТВ <input id="sens-range" type="range" min="0.5" max="2.2" step="0.05" value="1.25" /></label>
+          <label>ЧУВСТВ <input id="sens-range" type="range" min="0.5" max="2.5" step="0.05" value="1.35" /></label>
         </div>
       </div>
     </div>

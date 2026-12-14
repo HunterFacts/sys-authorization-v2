@@ -1,8 +1,10 @@
 /* ==========================================================================
-   PERMSEC MUSIC VISUALIZER & LIVE AUDIO AVATAR ENGINE
-   Sources: PC System/Tab Audio (getDisplayMedia) | Live Mic | MP3/WAV | Demo Beat
-   + Dedicated Live Audio Avatar (GlitchTuber) mode with Voice Gate, Emotions
-     (keys 0-6) and OBS Chroma Key backgrounds (Green / Blue / Pure Black)!
+   PERMSEC MUSIC VISUALIZER & LIVE AUDIO AVATAR ENGINE v2
+   Sources:
+   - Direct Speaker Loopback (Windows Stereo Mix / VB-Cable / VoiceMeeter)
+   - System/Tab Audio via getDisplayMedia (with Chromium muted-audio pump fix!)
+   - Live Microphone / Device Picker | MP3/WAV Drag & Drop | Built-in Beat Demo
+   + Live Audio Avatar mode with Voice Gate, Emotions (0-6) & OBS Chroma Key
    ========================================================================== */
 
 (function () {
@@ -24,6 +26,9 @@
     { id: 'black', label: 'ФОН: ЧЁРНЫЙ',        color: '#000000' }
   ];
 
+  // Matches built-in Windows Stereo Mix / virtual loopback speaker devices
+  const LOOPBACK_REGEX = /stereo\s*mix|стерео\s*микшер|what\s*u\s*hear|wave\s*out|loopback|cable\s*output|voicemeeter|vb-audio|monitor\s*of|speaker|динамик/i;
+
   // DOM References
   const bgCanvas = document.getElementById('bg-canvas');
   const bgCtx = bgCanvas.getContext('2d');
@@ -40,6 +45,9 @@
   const unhideBtn = document.getElementById('btn-unhide');
 
   const fileInput = document.getElementById('audio-file-input');
+  const deviceSelect = document.getElementById('audio-device-select');
+  const deviceTip = document.getElementById('device-tip');
+  const btnSpeaker = document.getElementById('btn-speaker');
   const btnUpload = document.getElementById('btn-upload');
   const btnPcAudio = document.getElementById('btn-pc-audio');
   const btnDemo = document.getElementById('btn-demo');
@@ -73,16 +81,17 @@
   let audioCtx = null;
   let analyser = null;
   let freqData = null;
-  let masterGain = null;
+  let masterGain = null; // Audible bus for local files & demo beat
+  let silentSink = null; // 0-gain sink for live inputs (forces Chromium to pump FFT with ZERO echo!)
+  let streamPumpEl = null; // Hidden muted <audio> element (fixes Chromium getDisplayMedia 0% FFT bug!)
+
   let mediaEl = null;
   let mediaSrcNode = null;
   let objectUrl = null;
-  let micStream = null;
-  let micSrcNode = null;
-  let pcStream = null;
-  let pcSrcNode = null;
+  let liveStream = null;
+  let liveSrcNode = null;
 
-  // Source mode: 'idle' | 'file' | 'demo' | 'mic' | 'system'
+  // Source mode: 'idle' | 'file' | 'demo' | 'mic' | 'speaker' | 'system'
   let sourceMode = 'idle';
   let demoTimer = null;
   let demoStep = 0;
@@ -93,7 +102,7 @@
   let chromaIndex = 0;
   let avatarMode = false;
   let autoBeatMix = true;
-  let sensitivity = 1.25;
+  let sensitivity = 1.35;
   let voiceGate = 0.14;
   let rollingBass = 0.25;
   let lastBeatMs = 0;
@@ -106,15 +115,29 @@
     if (!audioCtx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       audioCtx = new AudioCtx();
+
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 512;
-      analyser.smoothingTimeConstant = 0.7;
+      analyser.smoothingTimeConstant = 0.68;
       freqData = new Uint8Array(analyser.frequencyBinCount);
 
+      // Audible output bus (for MP3 files & Demo Beat)
       masterGain = audioCtx.createGain();
       masterGain.gain.setValueAtTime(parseFloat(volRange.value), audioCtx.currentTime);
       masterGain.connect(analyser);
-      analyser.connect(audioCtx.destination);
+      masterGain.connect(audioCtx.destination);
+
+      // Zero-gain silent sink (keeps analyser clock actively pulled in Chromium for Mic & PC Audio with ZERO echo!)
+      silentSink = audioCtx.createGain();
+      silentSink.gain.setValueAtTime(0, audioCtx.currentTime);
+      analyser.connect(silentSink);
+      silentSink.connect(audioCtx.destination);
+
+      // Hidden muted <audio> pump (critical fix for Chromium MediaStream / System Audio 0% bug!)
+      streamPumpEl = document.createElement('audio');
+      streamPumpEl.muted = true;
+      streamPumpEl.autoplay = true;
+      streamPumpEl.playsInline = true;
 
       const len = Math.floor(audioCtx.sampleRate * 1.2);
       noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
@@ -134,38 +157,173 @@
     if (mediaEl) {
       mediaEl.pause();
     }
-    if (micStream) {
-      micStream.getTracks().forEach((t) => t.stop());
-      micStream = null;
+    if (liveStream) {
+      liveStream.getTracks().forEach((t) => t.stop());
+      liveStream = null;
     }
-    if (micSrcNode) {
-      try { micSrcNode.disconnect(); } catch (_) {}
-      micSrcNode = null;
+    if (liveSrcNode) {
+      try { liveSrcNode.disconnect(); } catch (_) {}
+      liveSrcNode = null;
     }
-    if (pcStream) {
-      pcStream.getTracks().forEach((t) => t.stop());
-      pcStream = null;
-    }
-    if (pcSrcNode) {
-      try { pcSrcNode.disconnect(); } catch (_) {}
-      pcSrcNode = null;
+    if (streamPumpEl) {
+      try {
+        streamPumpEl.pause();
+        streamPumpEl.srcObject = null;
+      } catch (_) {}
     }
 
     btnDemo.classList.remove('viz-btn-on');
     btnMic.classList.remove('viz-btn-on');
+    btnSpeaker.classList.remove('viz-btn-on');
     btnPcAudio.classList.remove('viz-btn-on');
   }
 
+  function attachLiveAudioStream(stream, audioTracks) {
+    const audioOnly = new MediaStream(audioTracks);
+    liveStream = stream;
+    liveSrcNode = audioCtx.createMediaStreamSource(audioOnly);
+    liveSrcNode.connect(analyser);
+
+    // Pump audio frames in Chromium via muted <audio> element so FFT never reads 0%!
+    if (streamPumpEl) {
+      streamPumpEl.srcObject = audioOnly;
+      streamPumpEl.muted = true;
+      streamPumpEl.play().catch(() => {});
+    }
+  }
+
   /* ------------------------------------------------------------------------
-     SOURCE 0: PC / SYSTEM / BROWSER TAB AUDIO CAPTURE (ZERO FILE UPLOAD!)
-     Uses getDisplayMedia() with audio enabled and feeds ONLY into analyser
-     so there is zero double-sound echo while listening to Spotify/YouTube/etc.
+     ENUMERATE AUDIO INPUT DEVICES (FINDS WINDOWS STEREO MIX / VB-CABLE!)
+     ------------------------------------------------------------------------ */
+  async function refreshAudioDevices(selectedId = '') {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return [];
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const inputs = devices.filter((d) => d.kind === 'audioinput');
+
+    deviceSelect.innerHTML = '';
+    if (inputs.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'Аудиоустройства не найдены';
+      deviceSelect.appendChild(opt);
+      return [];
+    }
+
+    inputs.forEach((dev, idx) => {
+      const opt = document.createElement('option');
+      opt.value = dev.deviceId;
+      const isLoop = LOOPBACK_REGEX.test(dev.label || '');
+      const baseLabel = dev.label || `Аудио-вход #${idx + 1}`;
+      opt.textContent = isLoop ? `🔊 [ДИНАМИКИ] ${baseLabel}` : `🎤 ${baseLabel}`;
+      if (selectedId && dev.deviceId === selectedId) opt.selected = true;
+      deviceSelect.appendChild(opt);
+    });
+
+    return inputs;
+  }
+
+  async function startInputDevice(deviceId, labelHint, modeName) {
+    ensureAudioContext();
+    stopCurrentSource();
+
+    const audioConstraints = {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false
+    };
+    if (deviceId) {
+      audioConstraints.deviceId = { exact: deviceId };
+    }
+
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
+    const tracks = stream.getAudioTracks();
+    attachLiveAudioStream(stream, tracks);
+
+    const activeLabel = (tracks[0] && tracks[0].label) || labelHint || 'Аудио-вход';
+    const activeId = (tracks[0] && tracks[0].getSettings && tracks[0].getSettings().deviceId) || deviceId || '';
+    await refreshAudioDevices(activeId);
+
+    sourceMode = modeName;
+    seekRange.disabled = true;
+    seekRange.value = 0;
+
+    if (modeName === 'speaker') {
+      btnSpeaker.classList.add('viz-btn-on');
+      trackTitleEl.textContent = `🔊 ДИНАМИК: ${activeLabel}`;
+      trackStatusEl.textContent = 'SPEAKER LIVE';
+      timeCurEl.textContent = 'OUT';
+      timeDurEl.textContent = 'LIVE';
+      deviceTip.textContent = '✓ Захват звука напрямую с устройства (без экрана)!';
+    } else {
+      btnMic.classList.add('viz-btn-on');
+      trackTitleEl.textContent = avatarMode
+        ? `🎭 ЖИВОЙ АВАТАР // ${activeLabel} (КЛАВИШИ 0-6)`
+        : `🎤 ВХОД: ${activeLabel}`;
+      trackStatusEl.textContent = 'MIC LIVE';
+      timeCurEl.textContent = 'MIC';
+      timeDurEl.textContent = 'LIVE';
+    }
+    skull.triggerGlitch(0.85, 'talk');
+  }
+
+  /* ------------------------------------------------------------------------
+     SOURCE A: DIRECT SPEAKER LOOPBACK (STEREO MIX / VB-CABLE — NO SCREEN!)
+     Automatically finds Windows "Стерео микшер" / "Stereo Mix" / "VB-Cable".
+     If disabled in Windows, explains clearly & offers instant tab/PC capture!
+     ------------------------------------------------------------------------ */
+  async function toggleSpeakerCapture() {
+    if (sourceMode === 'speaker') {
+      stopCurrentSource();
+      sourceMode = 'idle';
+      trackTitleEl.textContent = 'ЗАХВАТ ДИНАМИКА ОСТАНОВЛЕН';
+      trackStatusEl.textContent = 'ОЖИДАНИЕ';
+      return;
+    }
+
+    ensureAudioContext();
+    stopCurrentSource();
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      trackStatusEl.textContent = 'API ЗАХВАТА НЕ ПОДДЕРЖИВАЕТСЯ';
+      return;
+    }
+
+    try {
+      // Request audio permission briefly so browser reveals full device labels
+      let inputs = await refreshAudioDevices();
+      const labelsHidden = inputs.every((d) => !d.label);
+      if (labelsHidden) {
+        const probe = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        probe.getTracks().forEach((t) => t.stop());
+        inputs = await refreshAudioDevices();
+      }
+
+      // Look for Windows Stereo Mix / Virtual Loopback speaker device
+      const loopback = inputs.find((d) => LOOPBACK_REGEX.test(d.label || ''));
+      if (loopback) {
+        await startInputDevice(loopback.deviceId, loopback.label, 'speaker');
+        return;
+      }
+
+      // No Stereo Mix enabled in Windows -> show crisp guide & fall back to fixed System Audio capture!
+      deviceTip.textContent = 'В Windows «Стерео микшер» отключён (Звук → Запись → Включить). Запускаю системный захват...';
+      trackTitleEl.textContent = '⚠ СТЕРЕО МИКШЕР НЕ НАЙДЕН — ВЫБЕРИ «ВЕСЬ ЭКРАН» + ГАЛОЧКУ «ЗВУК» (БЕЗ ВИДЕО)';
+      await togglePcAudio();
+    } catch (_) {
+      stopCurrentSource();
+      sourceMode = 'idle';
+      trackStatusEl.textContent = 'ДОСТУП К АУДИО ОТКЛОНЁН';
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     SOURCE B: SYSTEM / TAB AUDIO CAPTURE (WITH CHROMIUM 0% FFT PUMP FIX!)
      ------------------------------------------------------------------------ */
   async function togglePcAudio() {
     if (sourceMode === 'system') {
       stopCurrentSource();
       sourceMode = 'idle';
-      trackTitleEl.textContent = 'НАЖМИ 🔊 ЗВУК С ПК, 🎤 МИКРОФОН ИЛИ ПЕРЕТАЩИ MP3';
+      trackTitleEl.textContent = 'ЗАХВАТ СИСТЕМНОГО ЗВУКА ОСТАНОВЛЕН';
       trackStatusEl.textContent = 'ОЖИДАНИЕ';
       return;
     }
@@ -174,44 +332,42 @@
     stopCurrentSource();
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-      trackStatusEl.textContent = 'ЗАХВАТ ПК НЕ ПОДДЕРЖИВАЕТСЯ В ЭТОМ БРАУЗЕРЕ';
+      trackStatusEl.textContent = 'НЕ ПОДДЕРЖИВАЕТСЯ В ЭТОМ БРАУЗЕРЕ';
       return;
     }
 
-    trackStatusEl.textContent = 'ВЫБЕРИ ВКЛАДКУ / ЭКРАН + ГАЛОЧКУ «ЗВУК»...';
+    trackStatusEl.textContent = 'ВЫБЕРИ ВКЛАДКУ ИЛИ ЭКРАН + ГАЛОЧКУ «ЗВУК»...';
 
     try {
-      pcStream = await navigator.mediaDevices.getDisplayMedia({
+      const stream = await navigator.mediaDevices.getDisplayMedia({
         video: { width: 1, height: 1, frameRate: 1 },
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
           autoGainControl: false
-        }
+        },
+        systemAudio: 'include',
+        selfBrowserSurface: 'exclude'
       });
 
-      const audioTracks = pcStream.getAudioTracks();
+      const audioTracks = stream.getAudioTracks();
       if (!audioTracks || audioTracks.length === 0) {
-        // User selected a window/screen without checking "Share system audio"
-        stopCurrentSource();
+        stream.getTracks().forEach((t) => t.stop());
         sourceMode = 'idle';
-        trackTitleEl.textContent = '⚠ ЗВУК НЕ ПЕРЕДАН — ОТМЕТЬ ГАЛОЧКУ «ПОДЕЛИТЬСЯ ЗВУКОМ» ПРИ ВЫБОРЕ!';
+        trackTitleEl.textContent = '⚠ НЕТ ЗВУКА — ОТМЕТЬ ГАЛОЧКУ «ПОДЕЛИТЬСЯ ЗВУКОМ» В ОКНЕ БРАУЗЕРА!';
         trackStatusEl.textContent = 'НЕТ АУДИОПОТОКА';
         return;
       }
 
-      // Build audio-only MediaStream for clean Web Audio analyser ingestion
-      const audioOnlyStream = new MediaStream(audioTracks);
-      pcSrcNode = audioCtx.createMediaStreamSource(audioOnlyStream);
-      // Connect ONLY to analyser (NOT audioCtx.destination) -> zero audio echo!
-      pcSrcNode.connect(analyser);
+      // Attach WITH Chromium muted-<audio> pump + silentSink so FFT reads 100% live signal!
+      attachLiveAudioStream(stream, audioTracks);
 
-      const trackLabel = audioTracks[0].label || 'Системный звук ПК';
+      const trackLabel = audioTracks[0].label || 'System Audio';
       audioTracks[0].addEventListener('ended', () => {
         if (sourceMode === 'system') {
           stopCurrentSource();
           sourceMode = 'idle';
-          trackTitleEl.textContent = 'ЗАХВАТ ЗВУКА С ПК ОСТАНОВЛЕН';
+          trackTitleEl.textContent = 'ЗАХВАТ СИСТЕМНОГО ЗВУКА ОСТАНОВЛЕН';
           trackStatusEl.textContent = 'ОЖИДАНИЕ';
         }
       });
@@ -219,11 +375,11 @@
       sourceMode = 'system';
       btnPcAudio.classList.add('viz-btn-on');
       btnPlay.textContent = '▶ PLAY';
-      trackTitleEl.textContent = `🔊 ЗВУК С ПК: ${trackLabel}`;
-      trackStatusEl.textContent = 'PC AUDIO LIVE';
+      trackTitleEl.textContent = `🔊 СИСТЕМНЫЙ ЗВУК: ${trackLabel}`;
+      trackStatusEl.textContent = 'SYSTEM AUDIO LIVE';
       seekRange.disabled = true;
       seekRange.value = 0;
-      timeCurEl.textContent = 'PC';
+      timeCurEl.textContent = 'SYS';
       timeDurEl.textContent = 'LIVE';
       skull.triggerGlitch(0.95, 'scream');
     } catch (_) {
@@ -234,7 +390,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     SOURCE 1: USER AUDIO FILE (MP3 / WAV / OGG / FLAC + DRAG & DROP)
+     SOURCE C: USER AUDIO FILE (MP3 / WAV / OGG / FLAC + DRAG & DROP)
      ------------------------------------------------------------------------ */
   function loadAudioFile(file) {
     if (!file) return;
@@ -271,7 +427,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     SOURCE 2: BUILT-IN PROCEDURAL CYBERPUNK BEAT DEMO (126 BPM)
+     SOURCE D: BUILT-IN PROCEDURAL CYBERPUNK BEAT DEMO (126 BPM)
      ------------------------------------------------------------------------ */
   const DEMO_BASS = [
     36.71, 0, 36.71, 36.71, 0, 36.71, 43.65, 0,
@@ -392,39 +548,20 @@
   }
 
   /* ------------------------------------------------------------------------
-     SOURCE 3: LIVE MICROPHONE (GLITCHTUBER / REAL-TIME VOICE AVATAR)
+     SOURCE E: LIVE MICROPHONE
      ------------------------------------------------------------------------ */
   async function toggleMic(forceEnable = false) {
     if (sourceMode === 'mic' && !forceEnable) {
       stopCurrentSource();
       sourceMode = 'idle';
-      trackTitleEl.textContent = 'НАЖМИ 🔊 ЗВУК С ПК, 🎤 МИКРОФОН ИЛИ ПЕРЕТАЩИ MP3';
+      trackTitleEl.textContent = 'НАЖМИ 🔊 ДИНАМИК, 🖥 ЗВУК ВКЛАДКИ/ПК ИЛИ 🎤 МИКРОФОН';
       trackStatusEl.textContent = 'ОЖИДАНИЕ';
       return;
     }
     if (sourceMode === 'mic' && forceEnable) return;
 
-    ensureAudioContext();
-    stopCurrentSource();
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      trackStatusEl.textContent = 'МИКРОФОН НЕ ПОДДЕРЖИВАЕТСЯ';
-      return;
-    }
-
     try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-      micSrcNode = audioCtx.createMediaStreamSource(micStream);
-      micSrcNode.connect(analyser);
-      sourceMode = 'mic';
-      btnMic.classList.add('viz-btn-on');
-      trackTitleEl.textContent = avatarMode
-        ? '🎭 ЖИВОЙ АВАТАР // МИКРОФОН АКТИВЕН (КЛАВИШИ 0-6 = ЭМОЦИИ)'
-        : '🎤 ЖИВОЙ МИКРОФОН // ГОЛОСОВОЙ ЧЕРЕП';
-      trackStatusEl.textContent = 'MIC LIVE';
-      seekRange.disabled = true;
-      timeCurEl.textContent = 'MIC';
-      timeDurEl.textContent = 'LIVE';
+      await startInputDevice(deviceSelect.value || '', 'Микрофон', 'mic');
     } catch (_) {
       trackStatusEl.textContent = 'ДОСТУП К МИКРОФОНУ ЗАПРЕЩЁН';
     }
@@ -439,7 +576,6 @@
     avatarStrip.classList.toggle('hidden', !avatarMode);
 
     if (avatarMode) {
-      // Auto-enable microphone if nothing is currently playing so Avatar works in 1 click!
       if (sourceMode === 'idle') {
         toggleMic(true);
       } else if (sourceMode === 'mic') {
@@ -447,7 +583,6 @@
       }
       applyChromaMode();
     } else {
-      // Restore normal cyber visualizer settings
       chromaIndex = 0;
       applyChromaMode();
       setAvatarEmotion(null);
@@ -459,7 +594,6 @@
     btnChroma.textContent = mode.label;
     const isSolidKey = Boolean(mode.color);
 
-    // Disable scanlines, vignette & skull targeting frame on OBS chroma-key backgrounds for clean cutout!
     fxScanlines.classList.toggle('hidden', isSolidKey);
     fxVignette.classList.toggle('hidden', isSolidKey);
     skull.setHideAuraFrame(isSolidKey);
@@ -530,17 +664,13 @@
     if (analyser && freqData && sourceMode !== 'idle') {
       analyser.getByteFrequencyData(freqData);
 
-      // Sub-bass / Kick (bins 0..6)
       for (let i = 0; i < 7; i++) bass += freqData[i];
       bass = Math.min(1, (bass / (7 * 255)) * sensitivity);
 
-      // Vocals / Midrange (bins 6..44)
       for (let i = 6; i < 44; i++) mid += freqData[i];
       mid = Math.min(1, (mid / (38 * 255)) * sensitivity * 1.25);
 
       if (avatarMode) {
-        // PNGTuber / GlitchTuber Voice Gate physics!
-        // Below noise gate -> jaw stays cleanly shut; above gate -> responsive mouth talk; shout -> overload glitch!
         const voiceLevel = Math.max(mid, bass * 0.75);
         const speaking = voiceLevel > voiceGate;
         const shouting = voiceLevel > Math.min(0.92, voiceGate + 0.46);
@@ -566,7 +696,6 @@
         }
         bpmMeter.textContent = `VOICE ${Math.round(voiceLevel * 100)}% • GATE ${Math.round(voiceGate * 100)}%`;
       } else {
-        // Music Beat Visualizer mode
         targetJaw = mid;
         totalEnergy = Math.min(1.2, bass * 0.65 + mid * 0.55);
 
@@ -599,7 +728,6 @@
     smoothJaw += (targetJaw - smoothJaw) * jawRate;
     if (smoothJaw < 0.02) smoothJaw = 0;
 
-    // Render Background (Either normal PermSec ASCII chaos OR pure OBS Chroma Key solid fill!)
     const chroma = CHROMA_MODES[chromaIndex];
     if (chroma && chroma.color) {
       bgCtx.fillStyle = chroma.color;
@@ -623,9 +751,23 @@
   }
 
   /* ------------------------------------------------------------------------
-     CONTROLS, AVATAR HOTKEYS & DRAG-AND-DROP EVENTS
+     CONTROLS, DEVICE PICKER, AVATAR HOTKEYS & DRAG-AND-DROP
      ------------------------------------------------------------------------ */
+  btnSpeaker.addEventListener('click', toggleSpeakerCapture);
   btnPcAudio.addEventListener('click', togglePcAudio);
+
+  deviceSelect.addEventListener('change', async () => {
+    const devId = deviceSelect.value;
+    if (!devId) return;
+    const label = deviceSelect.options[deviceSelect.selectedIndex].textContent || '';
+    const isSpeaker = LOOPBACK_REGEX.test(label);
+    try {
+      await startInputDevice(devId, label, isSpeaker ? 'speaker' : 'mic');
+    } catch (_) {
+      trackStatusEl.textContent = 'НЕ УДАЛОСЬ ПОДКЛЮЧИТЬ УСТРОЙСТВО';
+    }
+  });
+
   btnUpload.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', (e) => {
     if (e.target.files && e.target.files[0]) loadAudioFile(e.target.files[0]);
@@ -711,7 +853,6 @@
     else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
   });
 
-  // Drag & Drop MP3/WAV anywhere on the window
   ['dragenter', 'dragover'].forEach((ev) => {
     window.addEventListener(ev, (e) => {
       e.preventDefault();
@@ -731,7 +872,6 @@
     });
   });
 
-  // Keyboard shortcuts (including 0-6 live avatar emotion hotkeys!)
   const EMO_KEY_MAP = {
     '0': null,
     '1': 'x',
@@ -756,5 +896,6 @@
 
   window.addEventListener('resize', resizeAll);
   resizeAll();
+  refreshAudioDevices().catch(() => {});
   requestAnimationFrame(renderLoop);
 })();
