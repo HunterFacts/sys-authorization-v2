@@ -1,10 +1,11 @@
 /* ==========================================================================
-   PERMSEC MUSIC VISUALIZER & LIVE AUDIO AVATAR ENGINE v2
+   PERMSEC MUSIC VISUALIZER & LIVE AUDIO AVATAR ENGINE v3 (SPEAKER-FIRST)
    Sources:
-   - Direct Speaker Loopback (Windows Stereo Mix / VB-Cable / VoiceMeeter)
-   - System/Tab Audio via getDisplayMedia (with Chromium muted-audio pump fix!)
-   - Live Microphone / Device Picker | MP3/WAV Drag & Drop | Built-in Beat Demo
-   + Live Audio Avatar mode with Voice Gate, Emotions (0-6) & OBS Chroma Key
+   - Real Speaker List (audiooutput + setSinkId routing) — ZERO Microphones!
+   - Direct Speaker Loopback (Windows Stereo Mix / VB-Cable / VoiceMeeter / Sonar)
+   - System / Tab Speaker Audio via getDisplayMedia (with Chromium FFT pump fix!)
+   - MP3/WAV Drag & Drop | Built-in Cyberpunk Beat Demo
+   + Live Audio Avatar mode with Threshold Gate, Emotions (0-6) & OBS Chroma Key
    ========================================================================== */
 
 (function () {
@@ -26,8 +27,22 @@
     { id: 'black', label: 'ФОН: ЧЁРНЫЙ',        color: '#000000' }
   ];
 
-  // Matches built-in Windows Stereo Mix / virtual loopback speaker devices
-  const LOOPBACK_REGEX = /stereo\s*mix|стерео\s*микшер|what\s*u\s*hear|wave\s*out|loopback|cable\s*output|voicemeeter|vb-audio|monitor\s*of|speaker|динамик/i;
+  // Strictly matches ONLY speaker loopback / mixer devices (NEVER normal microphones!)
+  const LOOPBACK_REGEX = /stereo\s*mix|стерео\s*микшер|what\s*u\s*hear|wave\s*out|loopback|cable\s*output|voicemeeter|vb-audio|monitor\s*of|sonar\s*[-–—]?\s*(media|game|gaming|aux|chat)|wave\s*link\s*(stream|system|music|sfx)|virtual\s*audio\s*cable|blackhole|soundflower/i;
+  const MIC_EXCLUDE_REGEX = /\bmic(rophone)?\b|микрофон|speakerphone|hands-free|headset\s*mic|webcam/i;
+
+  function isLoopbackInput(dev) {
+    if (!dev || dev.kind !== 'audioinput') return false;
+    const label = (dev.label || '').trim();
+    if (!label) return false;
+    if (
+      MIC_EXCLUDE_REGEX.test(label) &&
+      !/stereo\s*mix|стерео\s*микшер|loopback|cable\s*output|voicemeeter|monitor\s*of/i.test(label)
+    ) {
+      return false;
+    }
+    return LOOPBACK_REGEX.test(label);
+  }
 
   // DOM References
   const bgCanvas = document.getElementById('bg-canvas');
@@ -45,13 +60,13 @@
   const unhideBtn = document.getElementById('btn-unhide');
 
   const fileInput = document.getElementById('audio-file-input');
-  const deviceSelect = document.getElementById('audio-device-select');
+  const speakerSelect = document.getElementById('speaker-device-select');
+  const btnRefreshSpeakers = document.getElementById('btn-refresh-speakers');
   const deviceTip = document.getElementById('device-tip');
   const btnSpeaker = document.getElementById('btn-speaker');
   const btnUpload = document.getElementById('btn-upload');
   const btnPcAudio = document.getElementById('btn-pc-audio');
   const btnDemo = document.getElementById('btn-demo');
-  const btnMic = document.getElementById('btn-mic');
   const btnAvatar = document.getElementById('btn-avatar');
   const btnChroma = document.getElementById('btn-chroma');
   const btnPlay = document.getElementById('btn-play');
@@ -82,8 +97,8 @@
   let analyser = null;
   let freqData = null;
   let masterGain = null; // Audible bus for local files & demo beat
-  let silentSink = null; // 0-gain sink for live inputs (forces Chromium to pump FFT with ZERO echo!)
-  let streamPumpEl = null; // Hidden muted <audio> element (fixes Chromium getDisplayMedia 0% FFT bug!)
+  let silentSink = null; // 0-gain sink for live speaker capture (forces Chromium to pump FFT with ZERO echo!)
+  let streamPumpEl = null; // Hidden DOM-attached muted <audio> element (fixes Chromium getDisplayMedia 0% FFT bug!)
 
   let mediaEl = null;
   let mediaSrcNode = null;
@@ -91,7 +106,13 @@
   let liveStream = null;
   let liveSrcNode = null;
 
-  // Source mode: 'idle' | 'file' | 'demo' | 'mic' | 'speaker' | 'system'
+  // Speaker Selection State
+  let cachedLoopbacks = [];
+  let cachedOutputs = [];
+  let selectedOutputSinkId = '';
+  let selectedSpeakerLabel = 'Системный динамик';
+
+  // Source mode: 'idle' | 'file' | 'demo' | 'speaker' | 'system'
   let sourceMode = 'idle';
   let demoTimer = null;
   let demoStep = 0;
@@ -133,11 +154,18 @@
       analyser.connect(silentSink);
       silentSink.connect(audioCtx.destination);
 
-      // Hidden muted <audio> pump (critical fix for Chromium MediaStream / System Audio 0% bug!)
+      // Hidden DOM-attached muted <audio> pump (critical fix for Chromium MediaStream / System Audio 0% bug!)
       streamPumpEl = document.createElement('audio');
       streamPumpEl.muted = true;
+      streamPumpEl.volume = 0;
       streamPumpEl.autoplay = true;
       streamPumpEl.playsInline = true;
+      streamPumpEl.style.display = 'none';
+      document.body.appendChild(streamPumpEl);
+
+      if (selectedOutputSinkId && typeof audioCtx.setSinkId === 'function') {
+        audioCtx.setSinkId(selectedOutputSinkId).catch(() => {});
+      }
 
       const len = Math.floor(audioCtx.sampleRate * 1.2);
       noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
@@ -146,6 +174,20 @@
     }
     if (audioCtx.state === 'suspended') {
       audioCtx.resume().catch(() => {});
+    }
+  }
+
+  async function applyOutputSpeaker(deviceId) {
+    selectedOutputSinkId = (!deviceId || deviceId === 'default') ? '' : deviceId;
+    if (audioCtx && typeof audioCtx.setSinkId === 'function') {
+      try {
+        await audioCtx.setSinkId(selectedOutputSinkId);
+      } catch (_) {}
+    }
+    if (mediaEl && typeof mediaEl.setSinkId === 'function') {
+      try {
+        await mediaEl.setSinkId(selectedOutputSinkId);
+      } catch (_) {}
     }
   }
 
@@ -173,161 +215,255 @@
     }
 
     btnDemo.classList.remove('viz-btn-on');
-    btnMic.classList.remove('viz-btn-on');
     btnSpeaker.classList.remove('viz-btn-on');
     btnPcAudio.classList.remove('viz-btn-on');
   }
 
-  function attachLiveAudioStream(stream, audioTracks) {
+  async function attachLiveAudioStream(stream, audioTracks) {
+    if (audioCtx && audioCtx.state === 'suspended') {
+      await audioCtx.resume().catch(() => {});
+    }
     const audioOnly = new MediaStream(audioTracks);
     liveStream = stream;
     liveSrcNode = audioCtx.createMediaStreamSource(audioOnly);
     liveSrcNode.connect(analyser);
 
-    // Pump audio frames in Chromium via muted <audio> element so FFT never reads 0%!
+    // Pump audio frames in Chromium via hidden DOM-attached muted <audio> element so FFT never reads 0%!
     if (streamPumpEl) {
+      if (!streamPumpEl.isConnected) {
+        streamPumpEl.style.display = 'none';
+        document.body.appendChild(streamPumpEl);
+      }
       streamPumpEl.srcObject = audioOnly;
       streamPumpEl.muted = true;
-      streamPumpEl.play().catch(() => {});
+      streamPumpEl.volume = 0;
+      await streamPumpEl.play().catch(() => {});
     }
   }
 
   /* ------------------------------------------------------------------------
-     ENUMERATE AUDIO INPUT DEVICES (FINDS WINDOWS STEREO MIX / VB-CABLE!)
+     ENUMERATE ONLY SPEAKERS (audiooutput) + SPEAKER LOOPBACK (ZERO MICS!)
      ------------------------------------------------------------------------ */
-  async function refreshAudioDevices(selectedId = '') {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return [];
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    const inputs = devices.filter((d) => d.kind === 'audioinput');
-
-    deviceSelect.innerHTML = '';
-    if (inputs.length === 0) {
-      const opt = document.createElement('option');
-      opt.value = '';
-      opt.textContent = 'Аудиоустройства не найдены';
-      deviceSelect.appendChild(opt);
-      return [];
+  function findLoopbackForSpeaker(outputDev, loopbacks) {
+    if (!loopbacks || !loopbacks.length) return null;
+    if (outputDev && outputDev.groupId) {
+      const byGroup = loopbacks.find((l) => l.groupId && l.groupId === outputDev.groupId);
+      if (byGroup) return byGroup;
     }
-
-    inputs.forEach((dev, idx) => {
-      const opt = document.createElement('option');
-      opt.value = dev.deviceId;
-      const isLoop = LOOPBACK_REGEX.test(dev.label || '');
-      const baseLabel = dev.label || `Аудио-вход #${idx + 1}`;
-      opt.textContent = isLoop ? `🔊 [ДИНАМИКИ] ${baseLabel}` : `🎤 ${baseLabel}`;
-      if (selectedId && dev.deviceId === selectedId) opt.selected = true;
-      deviceSelect.appendChild(opt);
-    });
-
-    return inputs;
+    const outLabel = ((outputDev && outputDev.label) || '').toLowerCase();
+    const keywords = ['realtek', 'vb-audio', 'cable', 'voicemeeter', 'sonar', 'wave link', 'nvidia', 'sound blaster'];
+    for (const kw of keywords) {
+      if (outLabel.includes(kw)) {
+        const byKw = loopbacks.find((l) => (l.label || '').toLowerCase().includes(kw));
+        if (byKw) return byKw;
+      }
+    }
+    if ((!outputDev || outputDev.deviceId === 'default') && loopbacks.length > 0) {
+      return loopbacks[0];
+    }
+    return null;
   }
 
-  async function startInputDevice(deviceId, labelHint, modeName) {
-    ensureAudioContext();
-    stopCurrentSource();
-
-    const audioConstraints = {
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false
-    };
-    if (deviceId) {
-      audioConstraints.deviceId = { exact: deviceId };
+  async function refreshSpeakerDevices(preferredValue = '') {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      return { outputs: [], loopbacks: [], hasNamedOutputs: false };
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
-    const tracks = stream.getAudioTracks();
-    attachLiveAudioStream(stream, tracks);
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    cachedLoopbacks = devices.filter(isLoopbackInput);
 
-    const activeLabel = (tracks[0] && tracks[0].label) || labelHint || 'Аудио-вход';
-    const activeId = (tracks[0] && tracks[0].getSettings && tracks[0].getSettings().deviceId) || deviceId || '';
-    await refreshAudioDevices(activeId);
+    // Collect real speakers/headphones (kind === 'audiooutput') — NEVER microphones!
+    const rawOutputs = devices
+      .filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'communications')
+      .sort((a, b) => (a.deviceId === 'default' ? -1 : b.deviceId === 'default' ? 1 : 0));
+    const seenByName = new Map();
+    const outputs = [];
+    rawOutputs.forEach((dev) => {
+      const rawLabel = (dev.label || '').trim();
+      if (rawLabel) {
+        const normalized = rawLabel.replace(/^(default|по умолчанию)\s*[-–—:]\s*/i, '').trim().toLowerCase();
+        if (seenByName.has(normalized)) {
+          const existing = seenByName.get(normalized);
+          if (!existing.groupId && dev.groupId) existing.groupId = dev.groupId;
+          return;
+        }
+        const entry = {
+          deviceId: dev.deviceId,
+          groupId: dev.groupId,
+          label: rawLabel
+        };
+        seenByName.set(normalized, entry);
+        outputs.push(entry);
+      } else {
+        outputs.push({
+          deviceId: dev.deviceId,
+          groupId: dev.groupId,
+          label: ''
+        });
+      }
+    });
+    cachedOutputs = outputs;
 
-    sourceMode = modeName;
-    seekRange.disabled = true;
-    seekRange.value = 0;
+    const hasNamedOutputs = outputs.some((d) => Boolean((d.label || '').trim()));
+    const prevValue = preferredValue || speakerSelect.value || '';
+    speakerSelect.innerHTML = '';
 
-    if (modeName === 'speaker') {
-      btnSpeaker.classList.add('viz-btn-on');
-      trackTitleEl.textContent = `🔊 ДИНАМИК: ${activeLabel}`;
-      trackStatusEl.textContent = 'SPEAKER LIVE';
-      timeCurEl.textContent = 'OUT';
-      timeDurEl.textContent = 'LIVE';
-      deviceTip.textContent = '✓ Захват звука напрямую с устройства (без экрана)!';
+    // 1. Direct Loopback Speaker Devices (Stereo Mix / VB-Cable / VoiceMeeter / Sonar)
+    if (cachedLoopbacks.length > 0) {
+      const grpLoop = document.createElement('optgroup');
+      grpLoop.label = '⚡ ПРЯМОЙ ЗАХВАТ ДИНАМИКОВ (LOOPBACK)';
+      cachedLoopbacks.forEach((dev) => {
+        const opt = document.createElement('option');
+        opt.value = `loopback:${dev.deviceId}`;
+        opt.dataset.cleanLabel = dev.label;
+        opt.textContent = `⚡ ${dev.label}`;
+        grpLoop.appendChild(opt);
+      });
+      speakerSelect.appendChild(grpLoop);
+    }
+
+    // 2. Real System Speakers & Headphones (audiooutput)
+    if (hasNamedOutputs) {
+      const grpOut = document.createElement('optgroup');
+      grpOut.label = '🔊 ДИНАМИКИ И НАУШНИКИ СИСТЕМЫ';
+      outputs.forEach((dev, idx) => {
+        const opt = document.createElement('option');
+        const id = dev.deviceId || 'default';
+        const baseLabel = (dev.label || '').trim() || `Динамик #${idx + 1}`;
+        const pairedLoop = findLoopbackForSpeaker(dev, cachedLoopbacks);
+        opt.value = `output:${id}`;
+        opt.dataset.cleanLabel = baseLabel;
+        if (pairedLoop) opt.dataset.loopbackId = pairedLoop.deviceId;
+        opt.textContent = pairedLoop ? `🔊 ${baseLabel} [⚡ прямой захват]` : `🔊 ${baseLabel}`;
+        grpOut.appendChild(opt);
+      });
+      speakerSelect.appendChild(grpOut);
     } else {
-      btnMic.classList.add('viz-btn-on');
-      trackTitleEl.textContent = avatarMode
-        ? `🎭 ЖИВОЙ АВАТАР // ${activeLabel} (КЛАВИШИ 0-6)`
-        : `🎤 ВХОД: ${activeLabel}`;
-      trackStatusEl.textContent = 'MIC LIVE';
-      timeCurEl.textContent = 'MIC';
-      timeDurEl.textContent = 'LIVE';
+      const opt = document.createElement('option');
+      opt.value = 'output:default';
+      opt.dataset.cleanLabel = 'Системный динамик (по умолчанию)';
+      opt.textContent = '🔊 Системный динамик (нажми «↻ ДИНАМИКИ» чтобы показать весь список)';
+      speakerSelect.appendChild(opt);
     }
-    skull.triggerGlitch(0.85, 'talk');
+
+    // Restore selection if still present
+    if (prevValue) {
+      const exists = Array.from(speakerSelect.options).some((o) => o.value === prevValue);
+      if (exists) speakerSelect.value = prevValue;
+    }
+
+    const activeOpt = speakerSelect.options[speakerSelect.selectedIndex];
+    if (activeOpt) {
+      selectedSpeakerLabel = activeOpt.dataset.cleanLabel || activeOpt.textContent || 'Системный динамик';
+    }
+
+    if (cachedLoopbacks.length > 0) {
+      deviceTip.textContent = `⚡ Найдено динамиков: ${outputs.length || 1} + прямой loopback (${cachedLoopbacks[0].label}) — без микрофона!`;
+    } else if (hasNamedOutputs) {
+      deviceTip.textContent = `✓ Найдено динамиков: ${outputs.length} (микрофоны скрыты). Жми «🔊 СЛУШАТЬ ДИНАМИК» → «Аудиосистема»`;
+    } else {
+      deviceTip.textContent = 'Только динамики и звук ПК — микрофон не используется';
+    }
+
+    return { outputs, loopbacks: cachedLoopbacks, hasNamedOutputs };
+  }
+
+  async function unlockAndRefreshSpeakers() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      deviceTip.textContent = 'Браузер не поддерживает список динамиков';
+      return;
+    }
+
+    let res = await refreshSpeakerDevices(speakerSelect.value);
+    if (res.hasNamedOutputs) {
+      deviceTip.textContent = `✓ Список динамиков обновлён (${res.outputs.length} шт.) — микрофоны скрыты!`;
+      return;
+    }
+
+    // Standard Audio Output Picker API (Firefox)
+    if (typeof navigator.mediaDevices.selectAudioOutput === 'function') {
+      try {
+        const picked = await navigator.mediaDevices.selectAudioOutput();
+        res = await refreshSpeakerDevices(picked ? `output:${picked.deviceId}` : '');
+        if (picked && picked.deviceId) await applyOutputSpeaker(picked.deviceId);
+        deviceTip.textContent = `✓ Выбран динамик: ${(picked && picked.label) || 'Системный'}`;
+        return;
+      } catch (_) {
+        deviceTip.textContent = 'Выбор динамика отменён';
+        return;
+      }
+    }
+
+    // Chromium requires one-time audio enumeration consent to expose audiooutput labels;
+    // the probe track is stopped immediately in finally — microphone is NEVER recorded or connected!
+    deviceTip.textContent = 'Открываю список динамиков браузера (микрофон сразу закрывается и НЕ используется)...';
+    let probe = null;
+    try {
+      probe = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    } catch (_) {
+      deviceTip.textContent = 'Названия скрыты браузером — всё равно жми «🔊 СЛУШАТЬ ДИНАМИК» для захвата звука ПК!';
+      return;
+    } finally {
+      if (probe) probe.getTracks().forEach((t) => t.stop());
+    }
+
+    res = await refreshSpeakerDevices(speakerSelect.value);
+    if (res.hasNamedOutputs || res.loopbacks.length > 0) {
+      deviceTip.textContent = `✓ Загружено динамиков: ${res.outputs.length} (микрофоны скрыты)!`;
+    } else {
+      deviceTip.textContent = 'Доп. динамики не найдены — жми «🔊 СЛУШАТЬ ДИНАМИК»';
+    }
   }
 
   /* ------------------------------------------------------------------------
      SOURCE A: DIRECT SPEAKER LOOPBACK (STEREO MIX / VB-CABLE — NO SCREEN!)
-     Automatically finds Windows "Стерео микшер" / "Stereo Mix" / "VB-Cable".
-     If disabled in Windows, explains clearly & offers instant tab/PC capture!
      ------------------------------------------------------------------------ */
-  async function toggleSpeakerCapture() {
-    if (sourceMode === 'speaker') {
-      stopCurrentSource();
-      sourceMode = 'idle';
-      trackTitleEl.textContent = 'ЗАХВАТ ДИНАМИКА ОСТАНОВЛЕН';
-      trackStatusEl.textContent = 'ОЖИДАНИЕ';
-      return;
-    }
-
+  async function startLoopbackSpeaker(deviceId, labelHint) {
     ensureAudioContext();
     stopCurrentSource();
 
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      trackStatusEl.textContent = 'API ЗАХВАТА НЕ ПОДДЕРЖИВАЕТСЯ';
-      return;
-    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        deviceId: { exact: deviceId },
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false
+      },
+      video: false
+    });
 
-    try {
-      // Request audio permission briefly so browser reveals full device labels
-      let inputs = await refreshAudioDevices();
-      const labelsHidden = inputs.every((d) => !d.label);
-      if (labelsHidden) {
-        const probe = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-        probe.getTracks().forEach((t) => t.stop());
-        inputs = await refreshAudioDevices();
+    const tracks = stream.getAudioTracks();
+    await attachLiveAudioStream(stream, tracks);
+
+    const activeLabel = (tracks[0] && tracks[0].label) || labelHint || 'Динамики (Loopback)';
+    tracks[0].addEventListener('ended', () => {
+      if (sourceMode === 'speaker') {
+        stopCurrentSource();
+        sourceMode = 'idle';
+        trackTitleEl.textContent = 'ЗАХВАТ ДИНАМИКА ОСТАНОВЛЕН';
+        trackStatusEl.textContent = 'ОЖИДАНИЕ';
       }
+    });
 
-      // Look for Windows Stereo Mix / Virtual Loopback speaker device
-      const loopback = inputs.find((d) => LOOPBACK_REGEX.test(d.label || ''));
-      if (loopback) {
-        await startInputDevice(loopback.deviceId, loopback.label, 'speaker');
-        return;
-      }
-
-      // No Stereo Mix enabled in Windows -> show crisp guide & fall back to fixed System Audio capture!
-      deviceTip.textContent = 'В Windows «Стерео микшер» отключён (Звук → Запись → Включить). Запускаю системный захват...';
-      trackTitleEl.textContent = '⚠ СТЕРЕО МИКШЕР НЕ НАЙДЕН — ВЫБЕРИ «ВЕСЬ ЭКРАН» + ГАЛОЧКУ «ЗВУК» (БЕЗ ВИДЕО)';
-      await togglePcAudio();
-    } catch (_) {
-      stopCurrentSource();
-      sourceMode = 'idle';
-      trackStatusEl.textContent = 'ДОСТУП К АУДИО ОТКЛОНЁН';
-    }
+    sourceMode = 'speaker';
+    seekRange.disabled = true;
+    seekRange.value = 0;
+    btnSpeaker.classList.add('viz-btn-on');
+    btnPlay.textContent = '▶ PLAY';
+    trackTitleEl.textContent = avatarMode
+      ? `🎭 АВАТАР // 🔊 ДИНАМИК: ${activeLabel} (КЛАВИШИ 0-6)`
+      : `🔊 ДИНАМИК: ${activeLabel}`;
+    trackStatusEl.textContent = 'SPEAKER LIVE';
+    timeCurEl.textContent = 'OUT';
+    timeDurEl.textContent = 'LIVE';
+    deviceTip.textContent = '✓ Прямой захват динамиков (без экрана и без микрофона)!';
+    skull.triggerGlitch(0.9, 'scream');
   }
 
   /* ------------------------------------------------------------------------
-     SOURCE B: SYSTEM / TAB AUDIO CAPTURE (WITH CHROMIUM 0% FFT PUMP FIX!)
+     SOURCE B: SYSTEM / TAB SPEAKER CAPTURE (NO MIC! CHROMIUM FFT PUMP FIX!)
      ------------------------------------------------------------------------ */
-  async function togglePcAudio() {
-    if (sourceMode === 'system') {
-      stopCurrentSource();
-      sourceMode = 'idle';
-      trackTitleEl.textContent = 'ЗАХВАТ СИСТЕМНОГО ЗВУКА ОСТАНОВЛЕН';
-      trackStatusEl.textContent = 'ОЖИДАНИЕ';
-      return;
-    }
-
+  async function startSystemSpeakerCapture(speakerLabel, surfacePref = 'monitor', activeBtn = btnSpeaker) {
     ensureAudioContext();
     stopCurrentSource();
 
@@ -336,57 +472,156 @@
       return;
     }
 
-    trackStatusEl.textContent = 'ВЫБЕРИ ВКЛАДКУ ИЛИ ЭКРАН + ГАЛОЧКУ «ЗВУК»...';
+    const labelText = speakerLabel || selectedSpeakerLabel || 'Динамики ПК';
+    trackTitleEl.textContent = surfacePref === 'browser'
+      ? '🖥 ВЫБЕРИ ВКЛАДКУ С МУЗЫКОЙ И ВКЛЮЧИ «ПОДЕЛИТЬСЯ ЗВУКОМ»'
+      : `🔊 ВЫБЕРИ «ВЕСЬ ЭКРАН» И ВКЛЮЧИ «АУДИОСИСТЕМА» (${labelText})`;
+    trackStatusEl.textContent = 'ОЖИДАНИЕ ВЫБОРА...';
 
+    let stream = null;
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { width: 1, height: 1, frameRate: 1 },
+      const primaryOpts = {
+        video: {
+          displaySurface: surfacePref,
+          width: { ideal: 1 },
+          height: { ideal: 1 },
+          frameRate: { ideal: 1 }
+        },
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
-          autoGainControl: false
+          autoGainControl: false,
+          suppressLocalAudioPlayback: false
         },
         systemAudio: 'include',
+        monitorTypeSurfaces: 'include',
         selfBrowserSurface: 'exclude'
-      });
+      };
+
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia(primaryOpts);
+      } catch (err) {
+        if (err && (err.name === 'TypeError' || err.name === 'OverconstrainedError')) {
+          stream = await navigator.mediaDevices.getDisplayMedia({
+            video: true,
+            audio: true,
+            systemAudio: 'include'
+          });
+        } else {
+          throw err;
+        }
+      }
 
       const audioTracks = stream.getAudioTracks();
       if (!audioTracks || audioTracks.length === 0) {
         stream.getTracks().forEach((t) => t.stop());
         sourceMode = 'idle';
-        trackTitleEl.textContent = '⚠ НЕТ ЗВУКА — ОТМЕТЬ ГАЛОЧКУ «ПОДЕЛИТЬСЯ ЗВУКОМ» В ОКНЕ БРАУЗЕРА!';
+        trackTitleEl.textContent = '⚠ НЕТ ЗВУКА — ВКЛЮЧИ ПЕРЕКЛЮЧАТЕЛЬ «АУДИОСИСТЕМА» / «ЗВУК» В ОКНЕ БРАУЗЕРА!';
         trackStatusEl.textContent = 'НЕТ АУДИОПОТОКА';
         return;
       }
 
-      // Attach WITH Chromium muted-<audio> pump + silentSink so FFT reads 100% live signal!
-      attachLiveAudioStream(stream, audioTracks);
+      // IMPORTANT: Do NOT stop video track — in Chrome stopping video kills system audio!
+      // Attach audio tracks WITH DOM-attached muted <audio> pump + silentSink so FFT reads 100% live signal!
+      await attachLiveAudioStream(stream, audioTracks);
 
-      const trackLabel = audioTracks[0].label || 'System Audio';
-      audioTracks[0].addEventListener('ended', () => {
+      const onStreamEnded = () => {
         if (sourceMode === 'system') {
           stopCurrentSource();
           sourceMode = 'idle';
-          trackTitleEl.textContent = 'ЗАХВАТ СИСТЕМНОГО ЗВУКА ОСТАНОВЛЕН';
+          trackTitleEl.textContent = 'ЗАХВАТ ДИНАМИКОВ ОСТАНОВЛЕН';
           trackStatusEl.textContent = 'ОЖИДАНИЕ';
         }
-      });
+      };
+      audioTracks[0].addEventListener('ended', onStreamEnded);
+      const videoTracks = stream.getVideoTracks();
+      if (videoTracks && videoTracks[0]) {
+        videoTracks[0].addEventListener('ended', onStreamEnded);
+      }
 
+      const trackLabel = audioTracks[0].label || labelText;
       sourceMode = 'system';
-      btnPcAudio.classList.add('viz-btn-on');
+      activeBtn.classList.add('viz-btn-on');
       btnPlay.textContent = '▶ PLAY';
-      trackTitleEl.textContent = `🔊 СИСТЕМНЫЙ ЗВУК: ${trackLabel}`;
-      trackStatusEl.textContent = 'SYSTEM AUDIO LIVE';
+      trackTitleEl.textContent = avatarMode
+        ? `🎭 АВАТАР // 🔊 ДИНАМИК: ${labelText} (КЛАВИШИ 0-6)`
+        : `🔊 ДИНАМИК LIVE: ${labelText} (${trackLabel})`;
+      trackStatusEl.textContent = 'SPEAKER LIVE';
       seekRange.disabled = true;
       seekRange.value = 0;
-      timeCurEl.textContent = 'SYS';
+      timeCurEl.textContent = 'OUT';
       timeDurEl.textContent = 'LIVE';
+      deviceTip.textContent = '✓ Слушаем звук с динамиков ПК (микрофон выключен, видео не записывается)!';
       skull.triggerGlitch(0.95, 'scream');
+
+      // Silently refresh speaker names if browser unlocked them
+      refreshSpeakerDevices(speakerSelect.value).catch(() => {});
     } catch (_) {
       stopCurrentSource();
       sourceMode = 'idle';
+      trackTitleEl.textContent = 'ВЫБЕРИ ДИНАМИК И НАЖМИ 🔊 СЛУШАТЬ ДИНАМИК';
       trackStatusEl.textContent = 'ЗАХВАТ ОТМЕНЁН';
     }
+  }
+
+  /* ------------------------------------------------------------------------
+     PRIMARY ACTION: LISTEN TO SELECTED SPEAKER (NEVER ASKS FOR MIC!)
+     ------------------------------------------------------------------------ */
+  async function toggleSpeakerCapture() {
+    if (sourceMode === 'speaker' || (sourceMode === 'system' && btnSpeaker.classList.contains('viz-btn-on'))) {
+      stopCurrentSource();
+      sourceMode = 'idle';
+      trackTitleEl.textContent = 'ЗАХВАТ ДИНАМИКА ОСТАНОВЛЕН';
+      trackStatusEl.textContent = 'ОЖИДАНИЕ';
+      return;
+    }
+
+    ensureAudioContext();
+
+    const opt = speakerSelect.options[speakerSelect.selectedIndex];
+    const val = (opt && opt.value) || '';
+    const label = (opt && (opt.dataset.cleanLabel || opt.textContent)) || selectedSpeakerLabel || 'Динамики ПК';
+
+    try {
+      // 1. User selected a direct loopback speaker (Stereo Mix / VB-Cable / VoiceMeeter)
+      if (val.startsWith('loopback:')) {
+        await startLoopbackSpeaker(val.slice('loopback:'.length), label);
+        return;
+      }
+
+      // 2. User selected a system speaker (audiooutput)
+      if (val.startsWith('output:')) {
+        const outId = val.slice('output:'.length);
+        await applyOutputSpeaker(outId);
+
+        // If this speaker has a paired direct loopback (same sound card / Stereo Mix), capture directly!
+        if (opt && opt.dataset.loopbackId) {
+          await startLoopbackSpeaker(opt.dataset.loopbackId, label);
+          return;
+        }
+      } else if (cachedLoopbacks.length > 0) {
+        await startLoopbackSpeaker(cachedLoopbacks[0].deviceId, cachedLoopbacks[0].label);
+        return;
+      }
+
+      // 3. Standard Windows speakers/headphones -> System Speaker Audio capture via Chrome (ZERO mic!)
+      await startSystemSpeakerCapture(label, 'monitor', btnSpeaker);
+    } catch (_) {
+      stopCurrentSource();
+      sourceMode = 'idle';
+      trackStatusEl.textContent = 'НЕ УДАЛОСЬ ПОДКЛЮЧИТЬ ДИНАМИК';
+    }
+  }
+
+  async function toggleTabAudio() {
+    if (sourceMode === 'system' && btnPcAudio.classList.contains('viz-btn-on')) {
+      stopCurrentSource();
+      sourceMode = 'idle';
+      trackTitleEl.textContent = 'ЗАХВАТ ВКЛАДКИ ОСТАНОВЛЕН';
+      trackStatusEl.textContent = 'ОЖИДАНИЕ';
+      return;
+    }
+    await startSystemSpeakerCapture('Звук вкладки / ПК', 'browser', btnPcAudio);
   }
 
   /* ------------------------------------------------------------------------
@@ -403,6 +638,9 @@
     if (!mediaEl) {
       mediaEl = new Audio();
       mediaEl.crossOrigin = 'anonymous';
+      if (selectedOutputSinkId && typeof mediaEl.setSinkId === 'function') {
+        mediaEl.setSinkId(selectedOutputSinkId).catch(() => {});
+      }
       mediaSrcNode = audioCtx.createMediaElementSource(mediaEl);
       mediaSrcNode.connect(masterGain);
 
@@ -548,27 +786,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     SOURCE E: LIVE MICROPHONE
-     ------------------------------------------------------------------------ */
-  async function toggleMic(forceEnable = false) {
-    if (sourceMode === 'mic' && !forceEnable) {
-      stopCurrentSource();
-      sourceMode = 'idle';
-      trackTitleEl.textContent = 'НАЖМИ 🔊 ДИНАМИК, 🖥 ЗВУК ВКЛАДКИ/ПК ИЛИ 🎤 МИКРОФОН';
-      trackStatusEl.textContent = 'ОЖИДАНИЕ';
-      return;
-    }
-    if (sourceMode === 'mic' && forceEnable) return;
-
-    try {
-      await startInputDevice(deviceSelect.value || '', 'Микрофон', 'mic');
-    } catch (_) {
-      trackStatusEl.textContent = 'ДОСТУП К МИКРОФОНУ ЗАПРЕЩЁН';
-    }
-  }
-
-  /* ------------------------------------------------------------------------
-     LIVE AUDIO AVATAR MODE (VOICE GATE + EMOTIONS + OBS CHROMA KEY!)
+     LIVE AUDIO AVATAR MODE (SPEAKER AUDIO GATE + EMOTIONS + OBS CHROMA KEY!)
      ------------------------------------------------------------------------ */
   function toggleAvatarMode() {
     avatarMode = !avatarMode;
@@ -577,9 +795,7 @@
 
     if (avatarMode) {
       if (sourceMode === 'idle') {
-        toggleMic(true);
-      } else if (sourceMode === 'mic') {
-        trackTitleEl.textContent = '🎭 ЖИВОЙ АВАТАР // МИКРОФОН АКТИВЕН (КЛАВИШИ 0-6 = ЭМОЦИИ)';
+        toggleSpeakerCapture();
       }
       applyChromaMode();
     } else {
@@ -676,7 +892,7 @@
         const shouting = voiceLevel > Math.min(0.92, voiceGate + 0.46);
 
         if (voiceLed) {
-          voiceLed.textContent = shouting ? '🔴 КРИК / OVERLOAD' : (speaking ? '🟢 ГОВОРИТ' : '⚪ ТИШИНА');
+          voiceLed.textContent = shouting ? '🔴 ПИК / КРИК' : (speaking ? '🟢 ЗВУК / ГОЛОС' : '⚪ ТИШИНА');
           voiceLed.className = `voice-led ${shouting ? 'led-shout' : (speaking ? 'led-talk' : '')}`;
         }
 
@@ -751,22 +967,64 @@
   }
 
   /* ------------------------------------------------------------------------
-     CONTROLS, DEVICE PICKER, AVATAR HOTKEYS & DRAG-AND-DROP
+     CONTROLS, SPEAKER PICKER, AVATAR HOTKEYS & DRAG-AND-DROP
      ------------------------------------------------------------------------ */
   btnSpeaker.addEventListener('click', toggleSpeakerCapture);
-  btnPcAudio.addEventListener('click', togglePcAudio);
+  btnPcAudio.addEventListener('click', toggleTabAudio);
+  btnRefreshSpeakers.addEventListener('click', unlockAndRefreshSpeakers);
 
-  deviceSelect.addEventListener('change', async () => {
-    const devId = deviceSelect.value;
-    if (!devId) return;
-    const label = deviceSelect.options[deviceSelect.selectedIndex].textContent || '';
-    const isSpeaker = LOOPBACK_REGEX.test(label);
-    try {
-      await startInputDevice(devId, label, isSpeaker ? 'speaker' : 'mic');
-    } catch (_) {
-      trackStatusEl.textContent = 'НЕ УДАЛОСЬ ПОДКЛЮЧИТЬ УСТРОЙСТВО';
+  speakerSelect.addEventListener('change', async () => {
+    const opt = speakerSelect.options[speakerSelect.selectedIndex];
+    if (!opt || !opt.value) return;
+    const val = opt.value;
+    const label = (opt.dataset.cleanLabel || opt.textContent || 'Динамик').trim();
+    selectedSpeakerLabel = label;
+
+    if (val.startsWith('loopback:')) {
+      const loopId = val.slice('loopback:'.length);
+      try {
+        await startLoopbackSpeaker(loopId, label);
+      } catch (_) {
+        trackStatusEl.textContent = 'НЕ УДАЛОСЬ ПОДКЛЮЧИТЬ ДИНАМИК';
+      }
+      return;
+    }
+
+    if (val.startsWith('output:')) {
+      const outId = val.slice('output:'.length);
+      await applyOutputSpeaker(outId);
+
+      // If playing local MP3 or Demo Beat, immediately route playback to this speaker!
+      if (sourceMode === 'file' || sourceMode === 'demo') {
+        deviceTip.textContent = `✓ Вывод звука переключён на динамик: ${label}`;
+        return;
+      }
+
+      // If this speaker has a direct loopback device (Stereo Mix / VB-Cable), capture immediately!
+      if (opt.dataset.loopbackId) {
+        try {
+          await startLoopbackSpeaker(opt.dataset.loopbackId, label);
+          return;
+        } catch (_) {}
+      }
+
+      // Standard Windows speaker/headphones -> open System Speaker Audio capture (zero mic!)
+      deviceTip.textContent = `Выбран динамик: ${label}. В окне браузера включи «Аудиосистема» для захвата звука ПК`;
+      if (sourceMode === 'idle' || sourceMode === 'speaker') {
+        await startSystemSpeakerCapture(label, 'monitor', btnSpeaker);
+      } else if (sourceMode === 'system') {
+        trackTitleEl.textContent = avatarMode
+          ? `🎭 АВАТАР // 🔊 ДИНАМИК: ${label} (КЛАВИШИ 0-6)`
+          : `🔊 ДИНАМИК LIVE: ${label}`;
+      }
     }
   });
+
+  if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+    navigator.mediaDevices.addEventListener('devicechange', () => {
+      refreshSpeakerDevices(speakerSelect.value).catch(() => {});
+    });
+  }
 
   btnUpload.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', (e) => {
@@ -774,7 +1032,6 @@
   });
 
   btnDemo.addEventListener('click', startDemoBeat);
-  btnMic.addEventListener('click', () => toggleMic(false));
   btnAvatar.addEventListener('click', toggleAvatarMode);
 
   btnChroma.addEventListener('click', () => {
@@ -896,6 +1153,6 @@
 
   window.addEventListener('resize', resizeAll);
   resizeAll();
-  refreshAudioDevices().catch(() => {});
+  refreshSpeakerDevices().catch(() => {});
   requestAnimationFrame(renderLoop);
 })();
