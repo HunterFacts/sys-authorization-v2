@@ -130,6 +130,9 @@
   let beatDropCount = 0;
   let smoothJaw = 0;
   let peakCaps = new Float32Array(64);
+  let liveStartedAtMs = 0;
+  let lastSignalAtMs = 0;
+  let signalStatusShown = '';
   const startMs = performance.now();
 
   function ensureAudioContext() {
@@ -245,21 +248,21 @@
      ENUMERATE ONLY SPEAKERS (audiooutput) + SPEAKER LOOPBACK (ZERO MICS!)
      ------------------------------------------------------------------------ */
   function findLoopbackForSpeaker(outputDev, loopbacks) {
-    if (!loopbacks || !loopbacks.length) return null;
-    if (outputDev && outputDev.groupId) {
+    if (!outputDev || !loopbacks || !loopbacks.length) return null;
+    // 1. Exact same sound card groupId (e.g. Realtek Speakers <-> Realtek Stereo Mix)
+    if (outputDev.groupId) {
       const byGroup = loopbacks.find((l) => l.groupId && l.groupId === outputDev.groupId);
       if (byGroup) return byGroup;
     }
-    const outLabel = ((outputDev && outputDev.label) || '').toLowerCase();
-    const keywords = ['realtek', 'vb-audio', 'cable', 'voicemeeter', 'sonar', 'wave link', 'nvidia', 'sound blaster'];
+    // 2. Strictly same audio driver/brand in BOTH speaker label and loopback label
+    //    (NEVER pair FxSound/Realtek/Headphones with an unrelated silent VB-Cable!)
+    const outLabel = (outputDev.label || '').toLowerCase();
+    const keywords = ['realtek', 'vb-audio', 'cable', 'voicemeeter', 'fxsound', 'sonar', 'wave link', 'sound blaster'];
     for (const kw of keywords) {
       if (outLabel.includes(kw)) {
         const byKw = loopbacks.find((l) => (l.label || '').toLowerCase().includes(kw));
         if (byKw) return byKw;
       }
-    }
-    if ((!outputDev || outputDev.deviceId === 'default') && loopbacks.length > 0) {
-      return loopbacks[0];
     }
     return null;
   }
@@ -308,21 +311,7 @@
     const prevValue = preferredValue || speakerSelect.value || '';
     speakerSelect.innerHTML = '';
 
-    // 1. Direct Loopback Speaker Devices (Stereo Mix / VB-Cable / VoiceMeeter / Sonar)
-    if (cachedLoopbacks.length > 0) {
-      const grpLoop = document.createElement('optgroup');
-      grpLoop.label = '⚡ ПРЯМОЙ ЗАХВАТ ДИНАМИКОВ (LOOPBACK)';
-      cachedLoopbacks.forEach((dev) => {
-        const opt = document.createElement('option');
-        opt.value = `loopback:${dev.deviceId}`;
-        opt.dataset.cleanLabel = dev.label;
-        opt.textContent = `⚡ ${dev.label}`;
-        grpLoop.appendChild(opt);
-      });
-      speakerSelect.appendChild(grpLoop);
-    }
-
-    // 2. Real System Speakers & Headphones (audiooutput)
+    // 1. Real System Speakers & Headphones FIRST (so user's real default speaker is selected!)
     if (hasNamedOutputs) {
       const grpOut = document.createElement('optgroup');
       grpOut.label = '🔊 ДИНАМИКИ И НАУШНИКИ СИСТЕМЫ';
@@ -346,6 +335,20 @@
       speakerSelect.appendChild(opt);
     }
 
+    // 2. Virtual / Direct Loopback Devices BELOW (only if user explicitly routes audio through Stereo Mix / VB-Cable)
+    if (cachedLoopbacks.length > 0) {
+      const grpLoop = document.createElement('optgroup');
+      grpLoop.label = '⚡ LOOPBACK / ВИРТУАЛЬНЫЕ КАБЕЛИ (ЕСЛИ ЗВУК ИДЁТ ЧЕРЕЗ НИХ)';
+      cachedLoopbacks.forEach((dev) => {
+        const opt = document.createElement('option');
+        opt.value = `loopback:${dev.deviceId}`;
+        opt.dataset.cleanLabel = dev.label;
+        opt.textContent = `⚡ ${dev.label}`;
+        grpLoop.appendChild(opt);
+      });
+      speakerSelect.appendChild(grpLoop);
+    }
+
     // Restore selection if still present
     if (prevValue) {
       const exists = Array.from(speakerSelect.options).some((o) => o.value === prevValue);
@@ -357,12 +360,12 @@
       selectedSpeakerLabel = activeOpt.dataset.cleanLabel || activeOpt.textContent || 'Системный динамик';
     }
 
-    if (cachedLoopbacks.length > 0) {
-      deviceTip.textContent = `⚡ Найдено динамиков: ${outputs.length || 1} + прямой loopback (${cachedLoopbacks[0].label}) — без микрофона!`;
-    } else if (hasNamedOutputs) {
-      deviceTip.textContent = `✓ Найдено динамиков: ${outputs.length} (микрофоны скрыты). Жми «🔊 СЛУШАТЬ ДИНАМИК» → «Аудиосистема»`;
-    } else {
-      deviceTip.textContent = 'Только динамики и звук ПК — микрофон не используется';
+    if (sourceMode === 'idle') {
+      if (hasNamedOutputs) {
+        deviceTip.textContent = `✓ Найдено динамиков: ${outputs.length}. Нажми «🔊 СЛУШАТЬ ДИНАМИК» → разреши «Аудиосистема»`;
+      } else {
+        deviceTip.textContent = 'Только динамики и звук ПК — микрофон не используется';
+      }
     }
 
     return { outputs, loopbacks: cachedLoopbacks, hasNamedOutputs };
@@ -446,6 +449,9 @@
     });
 
     sourceMode = 'speaker';
+    liveStartedAtMs = performance.now();
+    lastSignalAtMs = 0;
+    signalStatusShown = '';
     seekRange.disabled = true;
     seekRange.value = 0;
     btnSpeaker.classList.add('viz-btn-on');
@@ -456,7 +462,7 @@
     trackStatusEl.textContent = 'SPEAKER LIVE';
     timeCurEl.textContent = 'OUT';
     timeDurEl.textContent = 'LIVE';
-    deviceTip.textContent = '✓ Прямой захват динамиков (без экрана и без микрофона)!';
+    deviceTip.textContent = `Слушаем loopback (${activeLabel}) — включи музыку!`;
     skull.triggerGlitch(0.9, 'scream');
   }
 
@@ -476,16 +482,14 @@
     trackTitleEl.textContent = surfacePref === 'browser'
       ? '🖥 ВЫБЕРИ ВКЛАДКУ С МУЗЫКОЙ И ВКЛЮЧИ «ПОДЕЛИТЬСЯ ЗВУКОМ»'
       : `🔊 ВЫБЕРИ «ВЕСЬ ЭКРАН» И ВКЛЮЧИ «АУДИОСИСТЕМА» (${labelText})`;
-    trackStatusEl.textContent = 'ОЖИДАНИЕ ВЫБОРА...';
+    trackStatusEl.textContent = 'РАЗРЕШИ ДОСТУП К ЗВУКУ...';
 
     let stream = null;
     try {
       const primaryOpts = {
         video: {
           displaySurface: surfacePref,
-          width: { ideal: 1 },
-          height: { ideal: 1 },
-          frameRate: { ideal: 1 }
+          frameRate: { ideal: 5 }
         },
         audio: {
           echoCancellation: false,
@@ -518,10 +522,11 @@
         sourceMode = 'idle';
         trackTitleEl.textContent = '⚠ НЕТ ЗВУКА — ВКЛЮЧИ ПЕРЕКЛЮЧАТЕЛЬ «АУДИОСИСТЕМА» / «ЗВУК» В ОКНЕ БРАУЗЕРА!';
         trackStatusEl.textContent = 'НЕТ АУДИОПОТОКА';
+        deviceTip.textContent = '⚠ Ты не включил галочку «Поделиться системным аудио / Звук» — попробуй ещё раз!';
         return;
       }
 
-      // IMPORTANT: Do NOT stop video track — in Chrome stopping video kills system audio!
+      // IMPORTANT: Do NOT stop video track — in Chrome/Yandex stopping video kills system audio!
       // Attach audio tracks WITH DOM-attached muted <audio> pump + silentSink so FFT reads 100% live signal!
       await attachLiveAudioStream(stream, audioTracks);
 
@@ -541,6 +546,9 @@
 
       const trackLabel = audioTracks[0].label || labelText;
       sourceMode = 'system';
+      liveStartedAtMs = performance.now();
+      lastSignalAtMs = 0;
+      signalStatusShown = '';
       activeBtn.classList.add('viz-btn-on');
       btnPlay.textContent = '▶ PLAY';
       trackTitleEl.textContent = avatarMode
@@ -551,7 +559,7 @@
       seekRange.value = 0;
       timeCurEl.textContent = 'OUT';
       timeDurEl.textContent = 'LIVE';
-      deviceTip.textContent = '✓ Слушаем звук с динамиков ПК (микрофон выключен, видео не записывается)!';
+      deviceTip.textContent = '✓ Захват запущен — включи музыку на динамиках или в выбранной вкладке!';
       skull.triggerGlitch(0.95, 'scream');
 
       // Silently refresh speaker names if browser unlocked them
@@ -583,7 +591,7 @@
     const label = (opt && (opt.dataset.cleanLabel || opt.textContent)) || selectedSpeakerLabel || 'Динамики ПК';
 
     try {
-      // 1. User selected a direct loopback speaker (Stereo Mix / VB-Cable / VoiceMeeter)
+      // 1. User explicitly chose a direct loopback device (Stereo Mix / VB-Cable / VoiceMeeter)
       if (val.startsWith('loopback:')) {
         await startLoopbackSpeaker(val.slice('loopback:'.length), label);
         return;
@@ -592,19 +600,18 @@
       // 2. User selected a system speaker (audiooutput)
       if (val.startsWith('output:')) {
         const outId = val.slice('output:'.length);
-        await applyOutputSpeaker(outId);
+        // Do NOT await setSinkId before getDisplayMedia — preserve synchronous user gesture!
+        applyOutputSpeaker(outId).catch(() => {});
 
-        // If this speaker has a paired direct loopback (same sound card / Stereo Mix), capture directly!
+        // ONLY use direct loopback if it strictly matches THIS exact speaker (same card/driver)!
         if (opt && opt.dataset.loopbackId) {
           await startLoopbackSpeaker(opt.dataset.loopbackId, label);
           return;
         }
-      } else if (cachedLoopbacks.length > 0) {
-        await startLoopbackSpeaker(cachedLoopbacks[0].deviceId, cachedLoopbacks[0].label);
-        return;
       }
 
-      // 3. Standard Windows speakers/headphones -> System Speaker Audio capture via Chrome (ZERO mic!)
+      // 3. Standard Windows speakers/headphones (e.g. FxSound, Realtek, USB/BT) ->
+      //    Immediately prompt browser for System Speaker Audio (ZERO mic, synchronous user gesture!)
       await startSystemSpeakerCapture(label, 'monitor', btnSpeaker);
     } catch (_) {
       stopCurrentSource();
@@ -880,6 +887,26 @@
     if (analyser && freqData && sourceMode !== 'idle') {
       analyser.getByteFrequencyData(freqData);
 
+      let maxBin = 0;
+      for (let i = 0; i < 64; i++) {
+        if (freqData[i] > maxBin) maxBin = freqData[i];
+      }
+
+      if (sourceMode === 'speaker' || sourceMode === 'system') {
+        if (maxBin > 3) {
+          lastSignalAtMs = nowMs;
+          if (signalStatusShown !== 'live') {
+            signalStatusShown = 'live';
+            deviceTip.textContent = '✓ СИГНАЛ ПОЙМАН! Слушаем динамики в реальном времени ⚡';
+          }
+        } else if (lastSignalAtMs === 0 && (nowMs - liveStartedAtMs > 2800) && signalStatusShown !== 'silent') {
+          signalStatusShown = 'silent';
+          deviceTip.textContent = sourceMode === 'speaker'
+            ? '⚠ В выбранном loopback сейчас тишина (0%) — выбери свой основной динамик и жми «🔊 СЛУШАТЬ ДИНАМИК»!'
+            : '⚠ Сигнал 0% — включи музыку или нажми «🖥 ВКЛАДКА / ЭКРАН» и выбери вкладку с музыкой + тумблер «Звук»!';
+        }
+      }
+
       for (let i = 0; i < 7; i++) bass += freqData[i];
       bass = Math.min(1, (bass / (7 * 255)) * sensitivity);
 
@@ -992,7 +1019,8 @@
 
     if (val.startsWith('output:')) {
       const outId = val.slice('output:'.length);
-      await applyOutputSpeaker(outId);
+      // Do NOT await setSinkId before getDisplayMedia — keep synchronous user gesture!
+      applyOutputSpeaker(outId).catch(() => {});
 
       // If playing local MP3 or Demo Beat, immediately route playback to this speaker!
       if (sourceMode === 'file' || sourceMode === 'demo') {
@@ -1000,7 +1028,7 @@
         return;
       }
 
-      // If this speaker has a direct loopback device (Stereo Mix / VB-Cable), capture immediately!
+      // If this speaker strictly matches a direct loopback device (same card/driver), capture immediately!
       if (opt.dataset.loopbackId) {
         try {
           await startLoopbackSpeaker(opt.dataset.loopbackId, label);
