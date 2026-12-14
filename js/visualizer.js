@@ -65,6 +65,7 @@
   const btnPlay = document.getElementById('btn-play');
   const btnStyle = document.getElementById('btn-style');
   const btnStyleLabel = document.getElementById('btn-style-label');
+  const btnFocus = document.getElementById('btn-focus');
   const btnBeatMix = document.getElementById('btn-beat-mix');
   const btnHide = document.getElementById('btn-hide');
   const btnFull = document.getElementById('btn-full');
@@ -89,6 +90,10 @@
   let audioCtx = null;
   let analyser = null;
   let freqData = null;
+  let vocalInputNode = null; // Parallel surgical vocal-isolation bus (340Hz-3600Hz, strips kicks & hats!)
+  let vocalAnalyser = null;
+  let vocalFreqData = null;
+  let vocalTimeData = null;
   let masterGain = null; // Audible bus for local files & demo beat
   let silentSink = null; // 0-gain sink for live speaker capture (forces Chromium to pump FFT with ZERO echo!)
   let streamPumpEl = null; // Hidden DOM-attached muted <audio> element (fixes Chromium getDisplayMedia 0% FFT bug!)
@@ -111,14 +116,17 @@
   let demoStep = 0;
   let noiseBuf = null;
 
-  // Beat / Avatar state
+  // Beat / Vocal / Avatar state
   let styleIndex = 0;
   let chromaIndex = 0;
   let avatarMode = false;
+  let vocalFocusMode = true; // Default: vocal-first skull tracking!
   let autoBeatMix = true;
   let sensitivity = 1.35;
   let voiceGate = 0.14;
   let rollingBass = 0.25;
+  let rollingVocalFloor = 0.08;
+  let rollingVocalPeak = 0.32;
   let lastBeatMs = 0;
   let beatDropCount = 0;
   let smoothJaw = 0;
@@ -133,21 +141,64 @@
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       audioCtx = new AudioCtx();
 
+      // 1) Full-spectrum analyser for 64-bar visual spectrum & bass detection
       analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 512;
-      analyser.smoothingTimeConstant = 0.68;
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.64;
       freqData = new Uint8Array(analyser.frequencyBinCount);
+
+      // 2) Parallel Surgical Vocal-Isolation DSP Chain (Analysis-only, never alters audible sound!)
+      //    24 dB/oct HPF (320 + 360 Hz) strips 808s/sub-bass/kicks ->
+      //    LPF (3600 Hz) strips hi-hats/cymbals ->
+      //    Peaking (+7.5 dB @ 1350 Hz) locks onto human vocal formants!
+      vocalInputNode = audioCtx.createGain();
+      vocalInputNode.gain.setValueAtTime(1.0, audioCtx.currentTime);
+
+      const hp1 = audioCtx.createBiquadFilter();
+      hp1.type = 'highpass';
+      hp1.frequency.setValueAtTime(320, audioCtx.currentTime);
+      hp1.Q.setValueAtTime(0.75, audioCtx.currentTime);
+
+      const hp2 = audioCtx.createBiquadFilter();
+      hp2.type = 'highpass';
+      hp2.frequency.setValueAtTime(360, audioCtx.currentTime);
+      hp2.Q.setValueAtTime(0.75, audioCtx.currentTime);
+
+      const lp = audioCtx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(3600, audioCtx.currentTime);
+      lp.Q.setValueAtTime(0.8, audioCtx.currentTime);
+
+      const presence = audioCtx.createBiquadFilter();
+      presence.type = 'peaking';
+      presence.frequency.setValueAtTime(1350, audioCtx.currentTime);
+      presence.Q.setValueAtTime(1.0, audioCtx.currentTime);
+      presence.gain.setValueAtTime(7.5, audioCtx.currentTime);
+
+      vocalAnalyser = audioCtx.createAnalyser();
+      vocalAnalyser.fftSize = 1024;
+      vocalAnalyser.smoothingTimeConstant = 0.42; // Crisp & snappy for singing/rap syllables!
+      vocalFreqData = new Uint8Array(vocalAnalyser.frequencyBinCount);
+      vocalTimeData = new Uint8Array(vocalAnalyser.fftSize);
+
+      vocalInputNode.connect(hp1);
+      hp1.connect(hp2);
+      hp2.connect(lp);
+      lp.connect(presence);
+      presence.connect(vocalAnalyser);
 
       // Audible output bus (for MP3 files & Demo Beat)
       masterGain = audioCtx.createGain();
       masterGain.gain.setValueAtTime(parseFloat(volRange.value), audioCtx.currentTime);
       masterGain.connect(analyser);
+      masterGain.connect(vocalInputNode);
       masterGain.connect(audioCtx.destination);
 
-      // Zero-gain silent sink (keeps analyser clock actively pulled in Chromium for Mic & PC Audio with ZERO echo!)
+      // Zero-gain silent sink (keeps both analysers actively pumped in Chromium with ZERO echo!)
       silentSink = audioCtx.createGain();
       silentSink.gain.setValueAtTime(0, audioCtx.currentTime);
       analyser.connect(silentSink);
+      vocalAnalyser.connect(silentSink);
       silentSink.connect(audioCtx.destination);
 
       // Hidden DOM-attached muted <audio> pump (critical fix for Chromium MediaStream / System Audio 0% bug!)
@@ -223,6 +274,7 @@
     liveStream = stream;
     liveSrcNode = audioCtx.createMediaStreamSource(audioOnly);
     liveSrcNode.connect(analyser);
+    if (vocalInputNode) liveSrcNode.connect(vocalInputNode);
 
     // Pump audio frames in Chromium via hidden DOM-attached muted <audio> element so FFT never reads 0%!
     if (streamPumpEl) {
@@ -851,7 +903,7 @@
     const meta = skull.getStyleMeta();
 
     for (let i = 0; i < barCount; i++) {
-      const binIdx = Math.floor(i * 1.9);
+      const binIdx = Math.floor(i * 3.4);
       const raw = freq ? (freq[binIdx] / 255) : 0;
       const val = Math.min(1, raw * sensitivity);
       const bh = Math.max(3, Math.floor(val * (H - 8)));
@@ -877,11 +929,13 @@
     let totalEnergy = 0;
     let targetJaw = 0;
 
-    if (analyser && freqData && sourceMode !== 'idle') {
+    if (analyser && freqData && vocalAnalyser && vocalFreqData && sourceMode !== 'idle') {
       analyser.getByteFrequencyData(freqData);
+      vocalAnalyser.getByteFrequencyData(vocalFreqData);
+      vocalAnalyser.getByteTimeDomainData(vocalTimeData);
 
       let maxBin = 0;
-      for (let i = 0; i < 64; i++) {
+      for (let i = 0; i < 96; i++) {
         if (freqData[i] > maxBin) maxBin = freqData[i];
       }
 
@@ -890,7 +944,7 @@
           lastSignalAtMs = nowMs;
           if (signalStatusShown !== 'live') {
             signalStatusShown = 'live';
-            deviceTip.textContent = '✓ СИГНАЛ ПОЙМАН! Слушаем динамики в реальном времени ⚡';
+            deviceTip.textContent = '✓ СИГНАЛ ПОЙМАН! Слушаем динамики с вокальным DSP ⚡';
           }
         } else if (lastSignalAtMs === 0 && (nowMs - liveStartedAtMs > 2800) && signalStatusShown !== 'silent') {
           signalStatusShown = 'silent';
@@ -900,25 +954,45 @@
         }
       }
 
-      for (let i = 0; i < 7; i++) bass += freqData[i];
-      bass = Math.min(1, (bass / (7 * 255)) * sensitivity);
+      // 1) Sub-bass / Kick energy (bins 1..6 ≈ 45..280 Hz at fftSize 1024)
+      for (let i = 1; i <= 6; i++) bass += freqData[i];
+      bass = Math.min(1, (bass / (6 * 255)) * sensitivity);
 
-      for (let i = 6; i < 44; i++) mid += freqData[i];
-      mid = Math.min(1, (mid / (38 * 255)) * sensitivity * 1.25);
+      // 2) Surgical Isolated Vocal Energy (340Hz-3600Hz HPF/LPF/Presence-filtered branch!)
+      let vocalSpec = 0;
+      for (let i = 8; i <= 68; i++) vocalSpec += vocalFreqData[i];
+      vocalSpec = vocalSpec / (61 * 255);
+
+      let rmsSum = 0;
+      for (let i = 0; i < vocalTimeData.length; i++) {
+        const centered = (vocalTimeData[i] - 128) / 128;
+        rmsSum += centered * centered;
+      }
+      const vocalRms = Math.sqrt(rmsSum / vocalTimeData.length);
+      const rawVocal = Math.min(1, (vocalSpec * 0.62 + vocalRms * 1.75) * sensitivity);
+
+      // Adaptive background instrumental floor + auto-gain so vocals POP cleanly over heavy bass!
+      rollingVocalFloor = rollingVocalFloor * 0.965 + Math.min(rawVocal, rollingVocalFloor + 0.04) * 0.035;
+      rollingVocalPeak = Math.max(0.22, rollingVocalPeak * 0.992, rawVocal);
+      const vocalAboveFloor = Math.max(0, rawVocal - rollingVocalFloor * 0.68);
+      // Kick-ducking suppression so pure kick hits without singing don't open the jaw falsely
+      const kickDuck = vocalFocusMode && !avatarMode ? Math.max(0, bass - 0.62) * 0.22 : 0;
+      const vocalClean = Math.min(1, Math.max(0, (vocalAboveFloor / Math.max(0.16, rollingVocalPeak - rollingVocalFloor * 0.5)) - kickDuck));
+      mid = vocalClean;
 
       if (avatarMode) {
-        const voiceLevel = Math.max(mid, bass * 0.75);
+        const voiceLevel = rawVocal;
         const speaking = voiceLevel > voiceGate;
-        const shouting = voiceLevel > Math.min(0.92, voiceGate + 0.46);
+        const shouting = voiceLevel > Math.min(0.92, voiceGate + 0.42);
 
         if (voiceLed) {
-          voiceLed.textContent = shouting ? '🔴 ПИК / КРИК' : (speaking ? '🟢 ЗВУК / ГОЛОС' : '⚪ ТИШИНА');
+          voiceLed.textContent = shouting ? '🔴 ПИК / КРИК' : (speaking ? '🟢 ЗВУК / ВОКАЛ' : '⚪ ТИШИНА');
           voiceLed.className = `voice-led ${shouting ? 'led-shout' : (speaking ? 'led-talk' : '')}`;
         }
 
         if (speaking) {
-          const normalized = Math.min(1, (voiceLevel - voiceGate) / Math.max(0.18, 0.72 - voiceGate));
-          targetJaw = Math.min(1, 0.22 + normalized * 0.92);
+          const normalized = Math.min(1, (voiceLevel - voiceGate) / Math.max(0.16, 0.68 - voiceGate));
+          targetJaw = Math.min(1, 0.2 + normalized * 0.95);
           totalEnergy = normalized * 0.85;
 
           if (shouting && (nowMs - lastBeatMs > 280)) {
@@ -930,10 +1004,34 @@
           targetJaw = 0;
           totalEnergy = 0.04;
         }
-        bpmMeter.textContent = `VOICE ${Math.round(voiceLevel * 100)}% • GATE ${Math.round(voiceGate * 100)}%`;
+        bpmMeter.textContent = `VOCAL ${Math.round(voiceLevel * 100)}% • GATE ${Math.round(voiceGate * 100)}%`;
+      } else if (vocalFocusMode) {
+        // VOCAL-FIRST MUSIC MODE: Skull tightly sings vocal syllables instead of thumping to bass!
+        targetJaw = vocalClean > 0.09 ? Math.pow(vocalClean, 0.85) : 0;
+        totalEnergy = Math.min(1.2, vocalClean * 0.82 + bass * 0.22);
+
+        const isVocalClimax = vocalClean > 0.72 && (nowMs - lastBeatMs > 320);
+        rollingBass = rollingBass * 0.93 + bass * 0.07;
+        const isBigDrop = bass > Math.max(0.7, rollingBass * 1.48) && (nowMs - lastBeatMs > 480);
+
+        if (isVocalClimax || isBigDrop) {
+          lastBeatMs = nowMs;
+          beatDropCount++;
+          skull.triggerGlitch(
+            isVocalClimax ? Math.min(1.25, 0.55 + vocalClean * 0.65) : 0.72,
+            isVocalClimax ? 'talk' : 'laugh'
+          );
+          bg.pulse(Math.min(1.1, 0.45 + vocalClean * 0.6));
+
+          if (autoBeatMix && SKULL_STYLES[styleIndex].id === 'mix' && beatDropCount % 7 === 0) {
+            skull.pickNextMixStyle();
+          }
+        }
+        bpmMeter.textContent = `VOCAL ${Math.round(vocalClean * 100)}% • BASS ${Math.round(bass * 100)}%`;
       } else {
-        targetJaw = mid;
-        totalEnergy = Math.min(1.2, bass * 0.65 + mid * 0.55);
+        // BASS / BEAT PRIORITY MODE
+        targetJaw = Math.min(1, vocalClean * 0.55 + bass * 0.55);
+        totalEnergy = Math.min(1.2, bass * 0.7 + vocalClean * 0.45);
 
         rollingBass = rollingBass * 0.92 + bass * 0.08;
         const isKickDrop = bass > Math.max(0.45, rollingBass * 1.3) && (nowMs - lastBeatMs > 230);
@@ -948,7 +1046,7 @@
             skull.pickNextMixStyle();
           }
         }
-        bpmMeter.textContent = `BASS ${Math.round(bass * 100)}% • MID ${Math.round(mid * 100)}%`;
+        bpmMeter.textContent = `BASS ${Math.round(bass * 100)}% • VOCAL ${Math.round(vocalClean * 100)}%`;
       }
     } else {
       targetJaw = avatarMode ? 0 : (0.04 + Math.abs(Math.sin(t * 2)) * 0.04);
@@ -1110,6 +1208,14 @@
     skull.setStyleMode(st.id);
     bg.setActiveStyle(skull.getActiveStyle());
   });
+
+  if (btnFocus) {
+    btnFocus.addEventListener('click', () => {
+      vocalFocusMode = !vocalFocusMode;
+      btnFocus.textContent = vocalFocusMode ? '🎤 ФОКУС: ВОКАЛ' : '🔊 ФОКУС: БАС/БИТ';
+      btnFocus.classList.toggle('ctrl-btn-active', vocalFocusMode);
+    });
+  }
 
   btnBeatMix.addEventListener('click', () => {
     autoBeatMix = !autoBeatMix;
