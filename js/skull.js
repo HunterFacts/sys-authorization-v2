@@ -364,6 +364,7 @@
 
       this.styleMode = 'mix';
       this.activeStyle = 'punk';
+      this.allowedStyles = STYLE_LIST.slice();
       this.styleSwitchTime = 0;
       this.onStyleChange = null;
 
@@ -456,9 +457,23 @@
       }
     }
 
+    setAllowedStyles(list) {
+      if (Array.isArray(list) && list.length > 0) {
+        const valid = list.filter((id) => Boolean(STYLE_META[id]));
+        if (valid.length > 0) {
+          this.allowedStyles = valid;
+          if (!this.allowedStyles.includes(this.activeStyle)) {
+            this._applyActiveStyle(this.allowedStyles[0]);
+          }
+        }
+      }
+    }
+
     pickNextMixStyle() {
-      const candidates = STYLE_LIST.filter((s) => s !== this.activeStyle);
-      const next = candidates[Math.floor(Math.random() * candidates.length)];
+      const pool = this.allowedStyles && this.allowedStyles.length > 0 ? this.allowedStyles : STYLE_LIST;
+      const candidates = pool.filter((s) => s !== this.activeStyle);
+      const source = candidates.length > 0 ? candidates : pool;
+      const next = source[Math.floor(Math.random() * source.length)];
       this._applyActiveStyle(next);
     }
 
@@ -498,8 +513,10 @@
       this.eyeMode = eyeCycle[beatIndex % eyeCycle.length];
       this.eyeTimer = 45;
 
-      const introStyles = ['punk', 'punk', 'neon', 'bunny', 'acid', 'demon', 'samurai', 'gold', 'neon'];
-      this._applyActiveStyle(introStyles[beatIndex % introStyles.length]);
+      const defaultIntro = ['punk', 'neon', 'visor', 'bunny', 'acid', 'demon', 'samurai', 'ascii', 'visor'];
+      const filtered = defaultIntro.filter((s) => this.allowedStyles.includes(s));
+      const pool = filtered.length > 0 ? filtered : this.allowedStyles;
+      this._applyActiveStyle(pool[beatIndex % pool.length]);
     }
 
     triggerGlitch(power = 0.85, eventType = 'glitch') {
@@ -1442,9 +1459,12 @@
   PermSecSkullRenderer.STYLE_LIST = STYLE_LIST;
   PermSecSkullRenderer.STYLE_META = STYLE_META;
   PermSecSkullRenderer.EMOTION_LIST = EMOTION_LIST;
-  PermSecSkullRenderer.getStyleMenu = function () {
+  PermSecSkullRenderer.getStyleMenu = function (allowedIds) {
+    const ids = Array.isArray(allowedIds) && allowedIds.length > 0
+      ? allowedIds.filter((id) => Boolean(STYLE_META[id]))
+      : STYLE_LIST;
     return [{ id: 'mix', label: '💀 СТИЛЬ: HYPE MIX' }].concat(
-      STYLE_LIST.map((id) => ({ id, label: `💀 ${STYLE_META[id].label}` }))
+      ids.map((id) => ({ id, label: `💀 ${STYLE_META[id].label}` }))
     );
   };
 

@@ -51,7 +51,9 @@
     { id: 'overload', label: 'РЕЖИМ: OVERLOAD' }
   ];
 
-  const SKULL_STYLES = window.PermSecSkullRenderer.getStyleMenu();
+  // Classic badass hacker skulls for the main index.html prank (+ CYBER VISOR)
+  const HACK_SKULL_IDS = ['punk', 'neon', 'ascii', 'acid', 'holo', 'visor'];
+  const SKULL_STYLES = window.PermSecSkullRenderer.getStyleMenu(HACK_SKULL_IDS);
 
   // Parse optional personalized prank token from URL (?token=... or ?name=...)
   const prankData = (window.PermSecPrank && window.PermSecPrank.parsePrankFromSearch()) || null;
@@ -154,6 +156,7 @@
   const meltdown = new window.PermSecGlitchMeltdown(glitchCanvas);
   const bg = new window.PermSecBackground(bgCanvas);
   const skull = new window.PermSecSkullRenderer(skullCanvas);
+  skull.setAllowedStyles(HACK_SKULL_IDS);
 
   skull.onStyleChange = function (styleId) {
     bg.setActiveStyle(styleId);
