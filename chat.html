@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PERMSEC AI // Интерактивный допрос с черепом</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Rubik+Glitch&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .chat-layout {
+      position: relative;
+      z-index: 20;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px 16px 16px;
+      pointer-events: none;
+    }
+    .chat-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    .mood-pill {
+      background: rgba(6, 6, 12, 0.9);
+      border: 1.5px solid var(--acid);
+      color: var(--acid);
+      padding: 5px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+    }
+    .chat-box {
+      width: min(96vw, 760px);
+      margin: auto auto 0;
+      background: rgba(6, 6, 14, 0.92);
+      border: 2px solid #ffffff;
+      box-shadow: 5px 5px 0 var(--magenta), -4px -4px 0 var(--cyan);
+      padding: 12px 14px;
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .chat-feed {
+      height: min(32vh, 235px);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 4px;
+    }
+    .msg {
+      max-width: 88%;
+      padding: 8px 11px;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .msg-ai {
+      align-self: flex-start;
+      background: rgba(0, 240, 255, 0.08);
+      border-left: 3px solid var(--cyan);
+      color: #f4f4f6;
+    }
+    .msg-user {
+      align-self: flex-end;
+      background: rgba(255, 0, 92, 0.18);
+      border-right: 3px solid var(--magenta);
+      color: #ffffff;
+    }
+    .msg-head {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: var(--acid);
+      margin-bottom: 3px;
+    }
+    .msg-user .msg-head { color: var(--magenta); text-align: right; }
+    .quick-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .quick-chip {
+      background: rgba(255,255,255,0.06);
+      color: #d4d4dc;
+      border: 1px solid rgba(255,255,255,0.24);
+      padding: 4px 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .quick-chip:hover { border-color: var(--acid); color: var(--acid); }
+    .input-row {
+      display: flex;
+      gap: 8px;
+    }
+    .input-row input {
+      flex: 1;
+      background: #030307;
+      color: #ffffff;
+      border: 1.5px solid var(--cyan);
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      outline: none;
+    }
+    .input-row input:focus { border-color: var(--acid); }
+  </style>
+</head>
+<body class="mode-permsec">
+  <section class="permsec-stage">
+    <canvas id="bg-canvas" class="stage-canvas"></canvas>
+    <canvas id="skull-canvas" class="stage-canvas"></canvas>
+
+    <div class="chat-layout">
+      <header class="chat-top">
+        <span id="chat-mood" class="mood-pill">MOOD // ONLINE</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button id="chat-style" class="ctrl-btn ctrl-btn-style" type="button">💀 СТИЛЬ</button>
+          <button id="chat-mute" class="ctrl-btn ctrl-btn-active" type="button">ЗВУК: ВКЛ</button>
+          <a class="ctrl-btn" href="hub.html" style="text-decoration:none">☰ ХАБ</a>
+        </div>
+      </header>
+
+      <main class="chat-box">
+        <div id="chat-feed" class="chat-feed"></div>
+
+        <div class="quick-row">
+          <button class="quick-chip" type="button" data-prompt="Кто ты?">🕵️ Кто ты?</button>
+          <button class="quick-chip" type="button" data-prompt="Скан">💻 Сканировать меня</button>
+          <button class="quick-chip" type="button" data-prompt="Загадка">🧩 Загадка</button>
+          <button class="quick-chip" type="button" data-prompt="Правда">🎲 Правда или взлом</button>
+          <button class="quick-chip" type="button" data-prompt="Шутка">😂 Шутка</button>
+          <button class="quick-chip" type="button" data-prompt="Предскажи будущее">🔮 Прогноз</button>
+          <button class="quick-chip" type="button" data-prompt="Рассмейся">💀 Смех</button>
+        </div>
+
+        <div class="input-row">
+          <input id="chat-input" type="text" placeholder="Напиши черепу (например: Привет / Скан / Загадка / Меня зовут...)" autocomplete="off" />
+          <button id="chat-send" class="ctrl-btn ctrl-btn-game" type="button">ОТПРАВИТЬ →</button>
+        </div>
+      </main>
+    </div>
+
+    <div class="fx-scanlines" aria-hidden="true"></div>
+    <div class="fx-vignette" aria-hidden="true"></div>
+  </section>
+
+  <script src="js/audio.js"></script>
+  <script src="js/skull.js"></script>
+  <script src="js/background.js"></script>
+  <script src="js/chat.js"></script>
+</body>
+</html>

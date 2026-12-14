@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PERMSEC // Typing Hack — Тренажёр слепой печати</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Rubik+Glitch&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .th-wrap {
+      position: relative;
+      z-index: 20;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px;
+      pointer-events: none;
+    }
+    .th-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      pointer-events: auto;
+    }
+    .th-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .th-panel {
+      width: min(94vw, 760px);
+      margin: auto auto 22px;
+      background: rgba(6, 6, 12, 0.9);
+      border: 2px solid #ffffff;
+      box-shadow: 6px 6px 0 var(--magenta), -5px -5px 0 var(--cyan);
+      padding: 18px 20px;
+      text-align: center;
+      pointer-events: auto;
+    }
+    .th-stats {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px dashed rgba(255,255,255,0.25);
+    }
+    .th-stats span { display: block; font-size: 9px; color: #9ca3af; }
+    .th-stats strong { font-size: 18px; color: var(--cyan); }
+    #th-timer { color: var(--acid); }
+    .th-status { font-size: 11px; color: var(--acid); letter-spacing: 0.14em; margin-bottom: 10px; font-weight: 800; }
+    .th-word {
+      font-size: clamp(28px, 5vw, 52px);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      padding: 10px 14px;
+      background: #030306;
+      border: 2px solid var(--cyan);
+      margin-bottom: 12px;
+      min-height: 76px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .th-word.word-err {
+      border-color: var(--magenta);
+      background: rgba(255, 0, 92, 0.2);
+      animation: stageShake 0.18s steps(3, end);
+    }
+    .ch-ok { color: var(--acid); }
+    .ch-cur { color: #050507; background: var(--cyan); padding: 0 2px; }
+    .ch-rem { color: rgba(244, 244, 246, 0.45); }
+    .th-queue {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .q-word {
+      font-size: 13px;
+      color: #8b90a3;
+      background: rgba(255,255,255,0.05);
+      padding: 4px 10px;
+      border: 1px solid rgba(255,255,255,0.14);
+    }
+    .th-result {
+      margin-top: 12px;
+      padding: 12px;
+      background: rgba(0, 240, 255, 0.1);
+      border: 1.5px solid var(--acid);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .th-hidden-input {
+      position: fixed;
+      opacity: 0;
+      pointer-events: none;
+      width: 1px;
+      height: 1px;
+      left: -999px;
+    }
+    .th-hint { font-size: 11px; color: #8b90a3; }
+    @media (max-width: 600px) { .th-stats { grid-template-columns: repeat(3, 1fr); } }
+  </style>
+</head>
+<body class="mode-permsec">
+  <section class="permsec-stage">
+    <canvas id="bg-canvas" class="stage-canvas"></canvas>
+    <canvas id="skull-canvas" class="stage-canvas"></canvas>
+
+    <div class="th-wrap">
+      <header class="th-top">
+        <div class="th-bar">
+          <button class="ctrl-btn ctrl-btn-active" type="button" data-lang="ru">RU</button>
+          <button class="ctrl-btn" type="button" data-lang="en">EN</button>
+          <button class="ctrl-btn" type="button" data-lang="code">CODE</button>
+          <button class="ctrl-btn" type="button" data-dur="30">30с</button>
+          <button class="ctrl-btn ctrl-btn-active" type="button" data-dur="60">60с</button>
+        </div>
+        <div class="th-bar">
+          <button id="th-btn-restart" class="ctrl-btn ctrl-btn-accent" type="button">↺ ЗАНОВО (Tab)</button>
+          <button id="th-btn-mute" class="ctrl-btn" type="button">ЗВУК: ВКЛ</button>
+          <a class="ctrl-btn" href="hub.html" style="text-decoration:none">☰ ХАБ</a>
+        </div>
+      </header>
+
+      <main class="th-panel">
+        <div class="th-stats">
+          <div><span>ТАЙМЕР</span><strong id="th-timer">60с</strong></div>
+          <div><span>СКОРОСТЬ</span><strong id="th-wpm">0</strong></div>
+          <div><span>ТОЧНОСТЬ</span><strong id="th-acc">100%</strong></div>
+          <div><span>КОМБО</span><strong id="th-combo">x0</strong></div>
+          <div><span>РЕКОРД</span><strong id="th-best">0 WPM</strong></div>
+        </div>
+
+        <div id="th-status" class="th-status">НАЧНИ ПЕЧАТАТЬ ДЛЯ СТАРТА ВЗЛОМА</div>
+        <div id="th-word" class="th-word"></div>
+        <div id="th-queue" class="th-queue"></div>
+        <div class="th-hint">Нажми в любое место и просто печатай • Tab — мгновенный рестарт</div>
+
+        <div id="th-result" class="th-result hidden">
+          <div id="th-result-summary"></div>
+        </div>
+      </main>
+    </div>
+
+    <input id="th-input" class="th-hidden-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" />
+    <div class="fx-scanlines" aria-hidden="true"></div>
+    <div class="fx-vignette" aria-hidden="true"></div>
+  </section>
+
+  <script src="js/audio.js"></script>
+  <script src="js/skull.js"></script>
+  <script src="js/background.js"></script>
+  <script src="js/typing.js"></script>
+</body>
+</html>

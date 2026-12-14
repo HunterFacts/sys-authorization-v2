@@ -204,6 +204,14 @@
       cursor: pointer;
     }
 
+    .btn-refresh-speakers {
+      padding: 4px 8px;
+      font-size: 10px;
+      border-color: var(--cyan);
+      color: var(--cyan);
+      white-space: nowrap;
+    }
+
     .device-tip {
       color: #a1a1aa;
       font-size: 10px;
@@ -370,21 +378,22 @@
 
         <button id="btn-chroma" class="ctrl-btn" type="button" title="Переключить фон / хромакей для OBS">ФОН: КИБЕР</button>
 
-        <label class="gate-label" title="Порог срабатывания голоса (отсекает шум клавиатуры)">
+        <label class="gate-label" title="Порог срабатывания звука (отсекает тихий фон)">
           ПОРОГ <input id="gate-range" type="range" min="0.03" max="0.45" step="0.01" value="0.14" />
         </label>
       </div>
 
       <div class="device-row">
-        <span>🎛 АУДИО-ВХОД:</span>
-        <select id="audio-device-select" class="device-select" title="Выбрать Стерео микшер (динамики), VB-Cable или микрофон">
-          <option value="">Авто (нажми «Динамик» или «Микрофон» для списка устройств)</option>
+        <span>🔊 ДИНАМИК:</span>
+        <select id="speaker-device-select" class="device-select" title="Список динамиков и наушников (без микрофонов)">
+          <option value="output:default">🔊 Системный динамик (по умолчанию)</option>
         </select>
-        <span id="device-tip" class="device-tip">Для захвата динамиков без экрана включи в Windows «Стерео микшер»</span>
+        <button id="btn-refresh-speakers" class="ctrl-btn btn-refresh-speakers" type="button" title="Показать все динамики и наушники системы">↻ ДИНАМИКИ</button>
+        <span id="device-tip" class="device-tip">Только динамики и звук ПК — микрофон не используется</span>
       </div>
 
       <div class="viz-meta-row">
-        <span id="track-title" class="track-title">НАЖМИ 🔊 ДИНАМИК (МИКШЕР), 🖥 ЗВУК С ПК ИЛИ 🎭 ЖИВОЙ АВАТАР</span>
+        <span id="track-title" class="track-title">ВЫБЕРИ ДИНАМИК И НАЖМИ 🔊 СЛУШАТЬ ДИНАМИК (БЕЗ МИКРОФОНА)</span>
         <span id="track-status" class="track-status">ОЖИДАНИЕ</span>
       </div>
 
@@ -396,10 +405,9 @@
 
       <div class="deck-controls">
         <input id="audio-file-input" type="file" accept="audio/*" class="hidden" />
-        <button id="btn-speaker" class="ctrl-btn ctrl-btn-pc" type="button" title="Взять звук напрямую с динамиков через Стерео микшер / VB-Cable (без захвата экрана)">🔊 ДИНАМИК</button>
-        <button id="btn-pc-audio" class="ctrl-btn" type="button" title="Захват системного звука / вкладки через диалог браузера (резерв, если нет Стерео микшера)">🖥 ЗВУК ВКЛАДКИ/ПК</button>
-        <button id="btn-avatar" class="ctrl-btn ctrl-btn-avatar" type="button" title="Режим живого аудио-аватара (микрофон + эмоции 0-6 + хромакей OBS)">🎭 ЖИВОЙ АВАТАР</button>
-        <button id="btn-mic" class="ctrl-btn" type="button" title="Захват микрофона">🎤 МИКРОФОН</button>
+        <button id="btn-speaker" class="ctrl-btn ctrl-btn-pc" type="button" title="Слушать звук с выбранного динамика / системный звук ПК (без микрофона)">🔊 СЛУШАТЬ ДИНАМИК</button>
+        <button id="btn-pc-audio" class="ctrl-btn" type="button" title="Захват звука конкретной вкладки браузера (YouTube / Яндекс Музыка / Spotify) или экрана">🖥 ВКЛАДКА / ЭКРАН</button>
+        <button id="btn-avatar" class="ctrl-btn ctrl-btn-avatar" type="button" title="Режим живого аудио-аватара от динамиков (эмоции 0-6 + хромакей OBS)">🎭 АВАТАР</button>
         <button id="btn-demo" class="ctrl-btn ctrl-btn-accent" type="button">⚡ ДЕМО-БИТ</button>
         <button id="btn-upload" class="ctrl-btn" type="button">📁 MP3</button>
         <button id="btn-play" class="ctrl-btn" type="button">▶ PLAY</button>

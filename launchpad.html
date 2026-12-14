@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LAUNCHPAD PERMSEC // Киберпанк драм-пэд и битмейкер</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Rubik+Glitch&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .lp-wrap {
+      position: relative;
+      z-index: 20;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px 14px 16px;
+      pointer-events: none;
+    }
+    .lp-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    .lp-deck {
+      width: min(96vw, 880px);
+      margin: auto auto 0;
+      background: rgba(6, 6, 14, 0.92);
+      border: 2px solid #ffffff;
+      box-shadow: 5px 5px 0 var(--magenta), -4px -4px 0 var(--cyan);
+      padding: 12px;
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .lp-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .lp-pad {
+      appearance: none;
+      position: relative;
+      padding: 14px 8px;
+      background: #080812;
+      color: #ffffff;
+      border: 2px solid rgba(255,255,255,0.35);
+      font-family: var(--font-mono);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      transition: transform 0.05s, background 0.06s;
+    }
+    .pad-key {
+      position: absolute;
+      top: 4px;
+      left: 6px;
+      font-size: 9px;
+      opacity: 0.65;
+    }
+    .pad-lbl { font-size: 11px; letter-spacing: 0.06em; }
+    .pad-cyan    { border-color: var(--cyan); color: var(--cyan); }
+    .pad-acid    { border-color: var(--acid); color: var(--acid); }
+    .pad-white   { border-color: #ffffff; color: #ffffff; }
+    .pad-magenta { border-color: var(--magenta); color: #ff77aa; }
+    .lp-pad.pad-hit {
+      transform: scale(0.95);
+      background: currentColor;
+      color: #050508 !important;
+      box-shadow: 0 0 22px currentColor;
+    }
+    .seq-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed rgba(255,255,255,0.22);
+      font-size: 11px;
+    }
+    .bpm-box { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--acid); font-weight: 800; }
+    .bpm-box input { width: 88px; accent-color: var(--acid); }
+    .lp-seq { display: flex; flex-direction: column; gap: 4px; overflow-x: auto; }
+    .seq-row { display: grid; grid-template-columns: 52px repeat(16, minmax(18px, 1fr)); gap: 3px; align-items: center; }
+    .seq-lbl { font-size: 9px; font-weight: 800; color: #9ca3af; }
+    .seq-cell {
+      height: 22px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.16);
+      cursor: pointer;
+    }
+    .seq-beat { border-color: rgba(0, 240, 255, 0.38); }
+    .seq-on { background: var(--cyan); border-color: var(--cyan); }
+    .seq-now { box-shadow: inset 0 0 0 2px #ffffff, 0 0 10px var(--acid); background: var(--acid) !important; }
+    @media (max-width: 640px) { .lp-pad { padding: 10px 4px; } .pad-lbl { font-size: 9px; } .bpm-box { margin-left: 0; } }
+  </style>
+</head>
+<body class="mode-permsec">
+  <section class="permsec-stage">
+    <canvas id="bg-canvas" class="stage-canvas"></canvas>
+    <canvas id="skull-canvas" class="stage-canvas"></canvas>
+
+    <div class="lp-wrap">
+      <header class="lp-top">
+        <span class="badge-highlight" style="padding:5px 10px;font-size:11px">🎛 LAUNCHPAD PERMSEC // 1234 • QWER • ASDF • ZXCV</span>
+        <a class="ctrl-btn" href="hub.html" style="text-decoration:none">☰ ХАБ</a>
+      </header>
+
+      <main class="lp-deck">
+        <div id="lp-grid" class="lp-grid"></div>
+
+        <div class="seq-controls">
+          <button id="lp-play" class="ctrl-btn ctrl-btn-game" type="button">▶ ИГРАТЬ ЛУП</button>
+          <button class="ctrl-btn" type="button" data-preset="cyber">⚡ CYBERPUNK</button>
+          <button class="ctrl-btn" type="button" data-preset="phonk">🔥 PHONK</button>
+          <button class="ctrl-btn" type="button" data-preset="glitch">💀 GLITCH</button>
+          <button id="lp-clear" class="ctrl-btn" type="button">🗑 ОЧИСТИТЬ</button>
+          <label class="bpm-box">
+            <span id="lp-bpm-val">124 BPM</span>
+            <input id="lp-bpm" type="range" min="85" max="160" value="124" />
+          </label>
+        </div>
+
+        <div id="lp-seq" class="lp-seq"></div>
+      </main>
+    </div>
+
+    <div class="fx-scanlines" aria-hidden="true"></div>
+    <div class="fx-vignette" aria-hidden="true"></div>
+  </section>
+
+  <script src="js/audio.js"></script>
+  <script src="js/skull.js"></script>
+  <script src="js/background.js"></script>
+  <script src="js/launchpad.js"></script>
+</body>
+</html>

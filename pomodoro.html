@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PERMSEC // Помодоро — Дедлайн или Взлом</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Rubik+Glitch&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .pm-wrap {
+      position: relative;
+      z-index: 20;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px 16px 20px;
+      pointer-events: none;
+    }
+    .pm-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    .pm-card {
+      width: min(94vw, 560px);
+      margin: auto auto 14px;
+      background: rgba(6, 6, 14, 0.9);
+      border: 2px solid var(--cyan);
+      box-shadow: 5px 5px 0 var(--magenta), -4px -4px 0 rgba(0, 240, 255, 0.35);
+      padding: 18px 20px;
+      text-align: center;
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .pm-phase { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; }
+    .pm-clock {
+      font-size: clamp(44px, 9vw, 76px);
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #ffffff;
+      text-shadow: 3px 0 0 var(--magenta), -3px 0 0 var(--cyan);
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .pm-prog { width: 100%; height: 8px; background: rgba(255,255,255,0.12); overflow: hidden; }
+    .pm-prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--acid)); transition: width 0.25s linear; }
+    .pm-task {
+      width: 100%;
+      background: #030307;
+      color: #ffffff;
+      border: 1px solid rgba(255,255,255,0.28);
+      padding: 9px 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      text-align: center;
+      outline: none;
+    }
+    .pm-task:focus { border-color: var(--acid); }
+    .pm-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+    .pm-meta { font-size: 11px; color: #9ca3af; }
+    .pm-meta strong { color: var(--acid); }
+    .pm-alarm {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(20, 2, 10, 0.86);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .pm-alarm.alarm-soft { background: rgba(4, 16, 22, 0.84); }
+    .pm-alarm-card {
+      width: min(92vw, 480px);
+      background: #08080f;
+      border: 2px solid var(--magenta);
+      box-shadow: 6px 6px 0 var(--magenta), -5px -5px 0 var(--acid);
+      padding: 24px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .pm-alarm.alarm-soft .pm-alarm-card { border-color: var(--acid); box-shadow: 6px 6px 0 var(--cyan); }
+    .pm-alarm-card h2 {
+      font-family: var(--font-glitch), var(--font-mono);
+      font-size: clamp(22px, 4.5vw, 34px);
+      font-weight: 400;
+      color: var(--acid);
+      text-shadow: 2px 0 0 var(--magenta), -2px 0 0 var(--cyan);
+    }
+    .pm-alarm-card p { font-size: 13px; line-height: 1.55; color: #e4e4e7; }
+  </style>
+</head>
+<body class="mode-permsec">
+  <section id="permsec-stage" class="permsec-stage">
+    <canvas id="bg-canvas" class="stage-canvas"></canvas>
+    <canvas id="skull-canvas" class="stage-canvas"></canvas>
+
+    <div class="pm-wrap">
+      <header class="pm-top">
+        <div class="pm-row">
+          <button class="ctrl-btn ctrl-btn-active" type="button" data-preset="25/5">25 / 5</button>
+          <button class="ctrl-btn" type="button" data-preset="50/10">50 / 10</button>
+          <button class="ctrl-btn" type="button" data-preset="15/3">15 / 3</button>
+          <button class="ctrl-btn" type="button" data-preset="1/1">1 / 1 (ТЕСТ)</button>
+        </div>
+        <div class="pm-row">
+          <button id="pm-guard" class="ctrl-btn ctrl-btn-active" type="button">👁 АНТИ-ОТВЛЕЧЕНИЕ: ВКЛ</button>
+          <button id="pm-test-alarm" class="ctrl-btn ctrl-btn-accent" type="button">⚡ ТЕСТ ТРЕВОГИ</button>
+          <a class="ctrl-btn" href="hub.html" style="text-decoration:none">☰ ХАБ</a>
+        </div>
+      </header>
+
+      <main class="pm-card">
+        <div id="pm-phase" class="pm-phase">○ ФОКУС НА ПАУЗЕ</div>
+        <div id="pm-clock" class="pm-clock">25:00</div>
+        <div class="pm-prog"><div id="pm-prog-fill" class="pm-prog-fill"></div></div>
+        <input id="pm-task" class="pm-task" type="text" placeholder="Цель сессии (например: Доделать диплом / Выучить JS)..." />
+        <div class="pm-row">
+          <button id="pm-start" class="ctrl-btn ctrl-btn-game" type="button">▶ СТАРТ</button>
+          <button id="pm-reset" class="ctrl-btn" type="button">↺ СБРОС</button>
+          <button id="pm-switch" class="ctrl-btn" type="button">⇄ ФОКУС / ПЕРЕРЫВ</button>
+        </div>
+        <div class="pm-meta">Завершено фокус-сессий: <strong id="pm-sessions">0</strong> • Не уходи со вкладки во время фокуса!</div>
+      </main>
+    </div>
+
+    <div id="pm-alarm" class="pm-alarm hidden">
+      <div class="pm-alarm-card">
+        <h2 id="pm-alarm-title">⚠ ВЕРНИСЬ К ДЕЛУ!</h2>
+        <p id="pm-alarm-text"></p>
+        <button id="pm-ack" class="ctrl-btn ctrl-btn-game" type="button" style="padding:12px 18px;font-size:13px">✓ Я ВЕРНУЛСЯ К РАБОТЕ</button>
+      </div>
+    </div>
+
+    <div class="fx-scanlines" aria-hidden="true"></div>
+    <div class="fx-vignette" aria-hidden="true"></div>
+  </section>
+
+  <script src="js/audio.js"></script>
+  <script src="js/skull.js"></script>
+  <script src="js/background.js"></script>
+  <script src="js/pomodoro.js"></script>
+</body>
+</html>
