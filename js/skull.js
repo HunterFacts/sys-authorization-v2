@@ -632,6 +632,11 @@
         default:          this._renderPunkZineSkull(bctx, baseX, baseY, px, jawDropPx, jawJitterX, timeSec, jawLevel, audioEnergy); break;
       }
 
+      // Draw style label badge ON TOP of the skull, horns, flames & ears so it is never hidden or clipped!
+      if (!this.introActive && !this.hideAuraFrame) {
+        this._renderStyleBadge(bctx, baseX, baseY, skullW, px);
+      }
+
       // Blit with VHS Horizontal Slice Tearing
       ctx.drawImage(this.buffer, 0, 0, W, H);
 
@@ -1283,11 +1288,27 @@
       }
     }
 
+    _getStyleFrameBounds(bx, by, bw, bh, px) {
+      const style = this.activeStyle;
+      const padX = Math.floor(px * (style === 'samurai' ? 3.8 : 2.6));
+      const padBottom = Math.floor(px * 2.4);
+      let topExtra = 0;
+      if (style === 'bunny') topExtra = Math.floor(px * 12.2);
+      else if (style === 'newyear') topExtra = Math.floor(px * 9.5);
+      else if (style === 'samurai' || style === 'demon' || style === 'glitchcat' || style === 'gold' || style === 'acid') {
+        topExtra = Math.floor(px * 7.8);
+      }
+
+      const x1 = Math.max(12, bx - padX);
+      const x2 = Math.min(this.width - 12, bx + bw + padX);
+      const y1 = Math.max(46, by - Math.floor(px * 2.2) - topExtra);
+      const y2 = Math.min(this.height - 24, by + bh + padBottom);
+      return { x1, y1, x2, y2 };
+    }
+
     _renderStyleAura(ctx, bx, by, bw, bh, px, timeSec, jawLevel) {
       const meta = STYLE_META[this.activeStyle] || STYLE_META.punk;
-      const pad = Math.floor(px * 2.4);
-      const x1 = bx - pad; const y1 = by - pad;
-      const x2 = bx + bw + pad; const y2 = by + bh + pad;
+      const { x1, y1, x2, y2 } = this._getStyleFrameBounds(bx, by, bw, bh, px);
       const cornerLen = px * 3.5;
 
       ctx.save();
@@ -1300,27 +1321,51 @@
       ctx.moveTo(x2 - cornerLen, y2); ctx.lineTo(x2, y2); ctx.lineTo(x2, y2 - cornerLen);
       ctx.stroke();
 
-      const tagText = `// ${meta.label}`;
-      ctx.font = `800 ${Math.max(10, Math.floor(px * 1.45))}px "JetBrains Mono", monospace`;
-      const tw = ctx.measureText(tagText).width + 14;
-      const th = Math.max(18, Math.floor(px * 2.2));
-      ctx.fillStyle = meta.accent;
-      ctx.fillRect(x2 - tw + 6, y1 - th * 0.55, tw, th);
-      ctx.fillStyle = '#050507';
-      ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-      ctx.fillText(tagText, x2 - tw + 13, y1 - th * 0.55 + th / 2);
-
       if (jawLevel > 0.22 || this.glitchPower > 0.35) {
         const count = 4 + Math.floor(this.glitchPower * 7);
         ctx.font = `800 ${Math.max(12, px * 2.1)}px "JetBrains Mono", monospace`;
         for (let i = 0; i < count; i++) {
           const side = i % 2 === 0 ? -1 : 1;
-          const fx = side < 0 ? x1 - px * (2 + Math.random() * 6) : x2 + px * (1.2 + Math.random() * 5);
-          const fy = y1 + Math.random() * (bh + pad * 2);
+          const fx = side < 0 ? x1 - px * (2 + Math.random() * 5) : x2 + px * (1.2 + Math.random() * 4);
+          const fy = y1 + Math.random() * Math.max(40, y2 - y1);
           ctx.fillStyle = i % 3 === 0 ? meta.accent : (i % 3 === 1 ? meta.secondary : '#d4ff00');
           ctx.fillText(i % 3 === 0 ? '✕' : (i % 3 === 1 ? '▓' : '+'), fx, fy);
         }
       }
+      ctx.restore();
+    }
+
+    _renderStyleBadge(ctx, bx, by, bw, px) {
+      const meta = STYLE_META[this.activeStyle] || STYLE_META.punk;
+      const { x1, y1, x2 } = this._getStyleFrameBounds(bx, by, bw, this.craniumRows * px, px);
+
+      ctx.save();
+      const fontSize = Math.max(11, Math.min(15, Math.floor(px * 1.45)));
+      ctx.font = `800 ${fontSize}px "JetBrains Mono", monospace`;
+      const tagText = `// ${meta.label}`;
+      const textWidth = Math.ceil(ctx.measureText(tagText).width);
+      const tw = textWidth + 28;
+      const th = Math.max(22, Math.floor(fontSize * 1.85));
+
+      // Place cleanly above top-right corner of the tall-adjusted bracket, clamped inside viewport!
+      let tagX = x2 - tw + 4;
+      if (tagX < x1) tagX = Math.floor((x1 + x2 - tw) / 2);
+      tagX = Math.max(14, Math.min(this.width - tw - 14, tagX));
+      const tagY = Math.max(36, y1 - th * 0.62);
+
+      // Crisp dark outline + accent sticker so it ALWAYS reads cleanly over flames/horns/ears!
+      ctx.fillStyle = '#050507';
+      ctx.fillRect(tagX + 3, tagY + 3, tw, th);
+      ctx.fillStyle = meta.accent;
+      ctx.fillRect(tagX, tagY, tw, th);
+      ctx.strokeStyle = '#050507';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(tagX, tagY, tw, th);
+
+      ctx.fillStyle = '#050507';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      ctx.fillText(tagText, tagX + tw / 2, tagY + th / 2 + 0.5);
       ctx.restore();
     }
 
